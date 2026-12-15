@@ -1,7 +1,7 @@
 [
   {
     "file": "agpl_v3.txt",
-    "title": "Agpl V3",
+    "title": "GNU Affero General Public License v3",
     "type": "txt"
   },
   {
@@ -10,8 +10,38 @@
     "type": "txt"
   },
   {
+    "file": "apache_2.txt",
+    "title": "Apache License 2.0",
+    "type": "txt"
+  },
+  {
     "file": "blurview.txt",
     "title": "BlurView",
+    "type": "txt"
+  },
+  {
+    "file": "bundled_components.txt",
+    "title": "Bundled components and notices",
+    "type": "txt"
+  },
+  {
+    "file": "cc0.txt",
+    "title": "Creative Commons CC0 1.0",
+    "type": "txt"
+  },
+  {
+    "file": "cc_by_4.txt",
+    "title": "Creative Commons Attribution 4.0",
+    "type": "txt"
+  },
+  {
+    "file": "cc_by_sa_4.txt",
+    "title": "Creative Commons Attribution-ShareAlike 4.0",
+    "type": "txt"
+  },
+  {
+    "file": "cedict.txt",
+    "title": "CC-CEDICT dictionary",
     "type": "txt"
   },
   {
@@ -21,7 +51,12 @@
   },
   {
     "file": "chat_background.txt",
-    "title": "Chat Background",
+    "title": "Chat background photo",
+    "type": "txt"
+  },
+  {
+    "file": "codicons.txt",
+    "title": "VS Code Codicons",
     "type": "txt"
   },
   {
@@ -32,6 +67,11 @@
   {
     "file": "coroutines.txt",
     "title": "Kotlin Coroutines",
+    "type": "txt"
+  },
+  {
+    "file": "fabric_api.txt",
+    "title": "Fabric API",
     "type": "txt"
   },
   {
@@ -46,7 +86,7 @@
   },
   {
     "file": "fonts_ofl.txt",
-    "title": "Fonts Ofl",
+    "title": "Bundled fonts (OFL)",
     "type": "txt"
   },
   {
@@ -61,7 +101,7 @@
   },
   {
     "file": "gemma_ai.txt",
-    "title": "AI Crash Analysis (Gemma via OpenRouter)",
+    "title": "AI Crash Analysis (OpenRouter)",
     "type": "txt"
   },
   {
@@ -80,6 +120,11 @@
     "type": "txt"
   },
   {
+    "file": "gpl_2.txt",
+    "title": "GNU General Public License v2",
+    "type": "txt"
+  },
+  {
     "file": "gpl_v3.txt",
     "title": "GNU General Public License v3",
     "type": "txt"
@@ -91,7 +136,7 @@
   },
   {
     "file": "jbcrypt.txt",
-    "title": "Jbcrypt",
+    "title": "jBCrypt",
     "type": "txt"
   },
   {
@@ -102,6 +147,21 @@
   {
     "file": "kotlin.txt",
     "title": "Kotlin",
+    "type": "txt"
+  },
+  {
+    "file": "lgpl_2_1.txt",
+    "title": "GNU Lesser General Public License v2.1",
+    "type": "txt"
+  },
+  {
+    "file": "lgpl_3.txt",
+    "title": "GNU Lesser General Public License v3",
+    "type": "txt"
+  },
+  {
+    "file": "libdatachannel.txt",
+    "title": "libdatachannel",
     "type": "txt"
   },
   {
@@ -116,7 +176,7 @@
   },
   {
     "file": "lucide.txt",
-    "title": "Lucide",
+    "title": "Lucide Icons",
     "type": "txt"
   },
   {
@@ -136,7 +196,12 @@
   },
   {
     "file": "monaco.txt",
-    "title": "Monaco",
+    "title": "Monaco Editor",
+    "type": "txt"
+  },
+  {
+    "file": "mpl_2.txt",
+    "title": "Mozilla Public License 2.0",
     "type": "txt"
   },
   {
@@ -225,6 +290,11 @@
     "type": "txt"
   },
   {
+    "file": "react_bits.txt",
+    "title": "React Bits (MIT + Commons Clause)",
+    "type": "txt"
+  },
+  {
     "file": "redis.txt",
     "title": "Redis In-Memory Data Store",
     "type": "txt"
@@ -240,6 +310,16 @@
     "type": "txt"
   },
   {
+    "file": "runtime_dependencies.txt",
+    "title": "Android runtime dependencies",
+    "type": "txt"
+  },
+  {
+    "file": "runtime_notices.txt",
+    "title": "Runtime notices and Google Play Core terms",
+    "type": "txt"
+  },
+  {
     "file": "simple_icons.txt",
     "title": "Simple Icons",
     "type": "txt"
@@ -251,7 +331,7 @@
   },
   {
     "file": "tab.txt",
-    "title": "TAB (Tab Forge)",
+    "title": "TAB 6.1.0 (Paper and Forge)",
     "type": "txt"
   },
   {
@@ -261,7 +341,7 @@
   },
   {
     "file": "unrar_license.txt",
-    "title": "Unrar License",
+    "title": "Junrar and UnRAR",
     "type": "txt"
   },
   {

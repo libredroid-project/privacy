@@ -25,6 +25,14 @@ test("mcpEndpointUrl respects https toggle and base domain", () => {
   );
 });
 
+test("MCP never invents a tunnel port or an address for an invalid server", () => {
+  for (const https of [true, false]) {
+    assert.equal(mcpEndpointUrl({ host: "forge", kodadash_port: 0 }, https), "");
+    assert.equal(mcpEndpointUrl({ host: "fabric", kodadash_port: 70000 }, https), "");
+    assert.equal(mcpEndpointUrl({ host: "db_test", kodadash_port: 26000 }, https), "");
+  }
+});
+
 test("mcpServerSlug sanitizes hostnames cleanly", () => {
   assert.equal(mcpServerSlug("My_World 01"), "kodahosting-my-world-01");
   assert.equal(mcpServerSlug("halloween"), "kodahosting-halloween");

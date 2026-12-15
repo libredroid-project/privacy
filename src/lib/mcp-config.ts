@@ -94,7 +94,7 @@ export interface DetectedMcpPermissions {
 }
 
 export function hasKodaDash(row: ServerRow): boolean {
-  return !isDatabase(row) && Number(row.kodadash_port) > 0;
+  return !isDatabase(row) && !!validateKodaSubdomain(row.host) && !!validateKodaPort(row.kodadash_port);
 }
 
 export function mcpServerSlug(host: string): string {
@@ -107,13 +107,11 @@ export function mcpServerSlug(host: string): string {
 }
 
 export function mcpEndpointUrl(row: ServerRow, httpsEnabled: boolean): string {
-  const host = validateKodaSubdomain(row.host) || "server";
+  const host = validateKodaSubdomain(row.host);
+  const port = validateKodaPort(row.kodadash_port);
+  if (!host || !port || isDatabase(row)) return "";
   const baseDomain = validateKodaBaseDomain(row.base_domain);
-  if (httpsEnabled && validateKodaSubdomain(row.host)) {
-    return `https://${host}.${baseDomain}/mcp`;
-  }
-  const port = validateKodaPort(row.kodadash_port) ?? 8080;
-  return `http://${host}.${baseDomain}:${port}/mcp`;
+  return httpsEnabled ? `https://${host}.${baseDomain}/mcp` : `http://${host}.${baseDomain}:${port}/mcp`;
 }
 
 /**

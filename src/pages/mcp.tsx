@@ -100,7 +100,7 @@ function AppSetupSteps() {
           Enable KodaDash MCP
         </h3>
         <p className="mt-1.5 text-xs leading-5 text-zinc-400">
-          Open your Paper or Purpur server in the KodaHosting app, go to{" "}
+          Open your Paper, Purpur, Folia, Forge, Fabric or NeoForge server in the KodaHosting app, go to{" "}
           <span className="font-mono text-zinc-200">KodaDash &rarr; AI access (MCP)</span>, and turn
           on MCP under Connection.
         </p>
@@ -467,8 +467,8 @@ export function McpPage() {
                     </h2>
                     <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-400">
                       {mcServers.length > 0
-                        ? `We found ${mcServers.length} Minecraft ${mcServers.length === 1 ? "server" : "servers"} on your account, but none have KodaDash enabled yet. KodaDash MCP requires a Paper or Purpur server with KodaDash turned on inside the Android app.`
-                        : "You do not have a Minecraft server with KodaDash enabled on this account yet. Create a Paper or Purpur server in the KodaHosting Android app and turn on KodaDash + AI access (MCP)."}
+                        ? `We found ${mcServers.length} Minecraft ${mcServers.length === 1 ? "server" : "servers"} on your account, but none have KodaDash enabled yet. Enable KodaDash and AI access (MCP) in the Android app.`
+                        : "You do not have a Minecraft server with KodaDash enabled on this account yet. Create a Paper, Purpur, Folia, Forge, Fabric or NeoForge server in the KodaHosting Android app and turn on KodaDash + AI access (MCP)."}
                     </p>
                     <div className="mt-5 flex flex-wrap gap-2.5">
                       <button
