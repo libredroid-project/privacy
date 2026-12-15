@@ -11,6 +11,7 @@ export interface ServerRow {
   id?: string;
   host: string;
   server_version?: string;
+  last_online?: string | null;
   app_state?: string;
   app_last_ping?: string;
   ram_mb?: number;
@@ -39,13 +40,32 @@ export interface StatusDetails {
   tone: StatusTone;
 }
 
+/** Recheck on tab focus after the browser paused background polling. */
+export function watchServerStatus(refresh: () => void): () => void {
+  const visible = () => {
+    if (document.visibilityState === "visible") refresh();
+  };
+  const timer = window.setInterval(visible, 15000);
+  document.addEventListener("visibilitychange", visible);
+  return () => {
+    window.clearInterval(timer);
+    document.removeEventListener("visibilitychange", visible);
+  };
+}
+
 /**
  * server_version doubles as the status channel: "OFFLINE|<version>", "HIBERNATED",
  * "DELETED" and "CMD:<action>" all travel through the same field.
  */
-export function isOnline(version?: string | null): boolean {
+export function isOnline(version?: string | null, lastOnline?: string | null): boolean {
   const raw = (version || "").trim();
   if (!raw) return false;
+  // The host sends a per-server report every 10 s. The phone's app ping may
+  // belong to another running server, and shared accounts don't receive it.
+  if (lastOnline !== undefined) {
+    const seen = Date.parse(lastOnline ?? "");
+    if (!Number.isFinite(seen) || Date.now() - seen >= 60_000) return false;
+  }
   return !(
     raw === "HIBERNATED" ||
     raw === "DELETED" ||
@@ -60,11 +80,11 @@ export function versionLabel(version?: string | null): string {
   return raw;
 }
 
-export function getStatusDetails(version?: string | null): StatusDetails {
+export function getStatusDetails(version?: string | null, lastOnline?: string | null): StatusDetails {
   const raw = (version || "").trim();
   if (raw.startsWith("CMD:")) return { label: "Command pending", tone: "pending" };
   if (raw === "DELETED") return { label: "Deleted", tone: "offline" };
-  if (isOnline(raw)) return { label: "Online", tone: "online" };
+  if (isOnline(raw, lastOnline)) return { label: "Online", tone: "online" };
   if (raw === "HIBERNATED") return { label: "Hibernated", tone: "offline" };
   return { label: "Offline", tone: "offline" };
 }
@@ -96,7 +116,7 @@ export async function resolveKodaDashUrl(
     if (delay) await wait(delay);
     const rows = await refresh();
     const row = rows.find((item) => item.host === selected.host && (!selected.id || item.id === selected.id));
-    if (!row || isDatabase(row) || !isOnline(row.server_version) || !validateKodaPort(row.kodadash_port)) {
+    if (!row || isDatabase(row) || !isOnline(row.server_version, row.last_online) || !validateKodaPort(row.kodadash_port)) {
       throw new Error("KodaDash is no longer available for this server. Refresh the server list.");
     }
     const url = kodadashUrl(row, httpsEnabled);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { kodadashUrl, resolveKodaDashUrl, type ServerRow } from "./server-status.ts";
+import { getStatusDetails, kodadashUrl, resolveKodaDashUrl, type ServerRow } from "./server-status.ts";
 
 const forge: ServerRow = {
   id: "original",
@@ -55,4 +55,23 @@ test("KodaDash reports a missing token after a bounded wait", async () => {
     return [forge];
   }, async () => {}), /hasn't synced/);
   assert.equal(calls, 6);
+});
+
+test("a missed server heartbeat expires without masking pending commands or hibernation", () => {
+  const old = new Date(Date.now() - 60_000).toISOString();
+  const fresh = new Date(Date.now() - 10_000).toISOString();
+  for (const seen of [old, null, "broken"]) {
+    assert.equal(getStatusDetails("1.12.2 | Alex", seen).tone, "offline");
+    assert.equal(getStatusDetails("CMD:START", seen).tone, "pending");
+    assert.equal(getStatusDetails("HIBERNATED", seen).label, "Hibernated");
+    assert.equal(getStatusDetails("DELETED", seen).label, "Deleted");
+  }
+  assert.equal(getStatusDetails("OFFLINE|1.12.2", fresh).tone, "offline");
+  assert.equal(getStatusDetails("1.12.2", fresh).tone, "online");
+});
+
+test("a recent app ping cannot keep a stale world or its KodaDash link online", async () => {
+  const stale = { ...forge, app_last_ping: new Date().toISOString(),
+    last_online: new Date(Date.now() - 90_000).toISOString(), kodadash_token: "unused" };
+  await assert.rejects(resolveKodaDashUrl(forge, true, async () => [stale]), /no longer available/);
 });

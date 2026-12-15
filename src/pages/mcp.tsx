@@ -37,7 +37,7 @@ import {
   type DetectedMcpPermissions,
   type McpClientId,
 } from "@/lib/mcp-config";
-import { getStatusDetails, isDatabase, versionLabel, type ServerRow } from "@/lib/server-status";
+import { getStatusDetails, isDatabase, versionLabel, watchServerStatus, type ServerRow } from "@/lib/server-status";
 import { supabase } from "@/lib/supabase";
 import { LoginDialog } from "@/store/login-dialog";
 import { useSession } from "@/store/use-session";
@@ -178,17 +178,19 @@ export function McpPage() {
     };
   }, []);
 
-  const fetchServers = useCallback(async () => {
+  const fetchServers = useCallback(async (background = false) => {
     if (!userId) return;
-    setLoading(true);
-    setError("");
-    const { data, error: rpcError } = await supabase.rpc("rpc_get_servers_for_auth");
+    if (!background) setLoading(true);
+    const { data, error: rpcError } = await supabase.rpc("rpc_get_servers_for_auth")
+      .select("id,host,base_domain,server_version,last_online,kodadash_port");
     if (rpcError) {
+      if (background) return;
       setError(rpcError.message);
       setLoading(false);
       return;
     }
     const rows = (data || []) as ServerRow[];
+    setError("");
     setServers(rows);
     setLoading(false);
   }, [userId]);
@@ -201,6 +203,7 @@ export function McpPage() {
       return;
     }
     void fetchServers();
+    return watchServerStatus(() => void fetchServers(true));
   }, [userId, fetchServers]);
 
   const mcpServers = useMemo(() => servers.filter(hasKodaDash), [servers]);
@@ -513,7 +516,7 @@ export function McpPage() {
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {mcpServers.map((row) => {
                     const active = row.host === selectedHost;
-                    const status = getStatusDetails(row.server_version);
+                    const status = getStatusDetails(row.server_version, row.last_online);
                     const url = mcpEndpointUrl(row, dashHttps);
                     return (
                       <button

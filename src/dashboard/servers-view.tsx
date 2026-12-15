@@ -118,7 +118,7 @@ function ServerCard({
   onCommand: (row: ServerRow, action: Command) => void;
   onOpenDash: (row: ServerRow) => void;
 }) {
-  const status = getStatusDetails(row.server_version);
+  const status = getStatusDetails(row.server_version, row.last_online);
   const database = isDatabase(row);
   const hasDash = Number(row.kodadash_port) > 0;
   const online = status.tone === "online";
@@ -166,7 +166,7 @@ function ServerCard({
         <div className={cn("mt-5 grid gap-4 border-t border-white/[0.06] pt-4", database ? "grid-cols-2" : "grid-cols-3")}>
           {database ? null : (
             <Metric label="Players">
-              <span className="text-white">{row.online_players ?? 0}</span>
+              <span className="text-white">{online ? row.online_players ?? 0 : 0}</span>
               <span className="text-zinc-500"> / {row.max_players || 0}</span>
             </Metric>
           )}

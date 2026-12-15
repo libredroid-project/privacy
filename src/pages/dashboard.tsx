@@ -34,7 +34,7 @@ import { AnimatedSidebarNav, type AnimatedSidebarItem } from "@/components/anima
 import { OverloadDialog } from "@/components/overload-dialog";
 import { SiteFooter } from "@/components/site-footer";
 import { api, setRateLimitHandler } from "@/lib/api";
-import { avatarInitial, avatarUrl, appStateDetails, resolveKodaDashUrl, type AppStateDetails, type Me, type ServerRow } from "@/lib/server-status";
+import { avatarInitial, avatarUrl, appStateDetails, resolveKodaDashUrl, watchServerStatus, type AppStateDetails, type Me, type ServerRow } from "@/lib/server-status";
 import { supabase } from "@/lib/supabase";
 import { AccountView } from "@/dashboard/account-view";
 import { DatabasesView, ServersView, AppStatusCard } from "@/dashboard/servers-view";
@@ -425,10 +425,7 @@ export function DashboardPage() {
     }
     void fetchServers();
     void loadAccount();
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible") void fetchServers();
-    }, 30000);
-    return () => window.clearInterval(timer);
+    return watchServerStatus(fetchServers);
   }, [userId, fetchServers, loadAccount]);
 
   function sendCommand(row: ServerRow, action: "start" | "restart" | "stop") {
