@@ -17,7 +17,7 @@ export interface ServerRow {
   online_players?: number;
   max_players?: number;
   kodadash_port?: number;
-  kodadash_token?: string;
+  kodadash_token?: string | null;
   base_domain?: string;
   is_guest?: boolean;
   total_ram_mb?: number;
@@ -76,15 +76,33 @@ export function isDatabase(row: ServerRow): boolean {
 
 export function kodadashUrl(row: ServerRow, httpsEnabled: boolean): string {
   const host = validateKodaSubdomain(row.host);
-  if (!host) return "";
-  const baseDomain = validateKodaBaseDomain(row.base_domain);
-  const token = row.kodadash_token ? "?token=" + encodeURIComponent(row.kodadash_token) : "";
-  if (httpsEnabled) {
-    return `https://${host}.${baseDomain}/${token}`;
-  }
   const port = validateKodaPort(row.kodadash_port);
-  if (!port) return "";
-  return `http://${host}.${baseDomain}:${port}${token}`;
+  const token = row.kodadash_token?.trim();
+  if (!host || !port || !token || isDatabase(row)) return "";
+  const baseDomain = validateKodaBaseDomain(row.base_domain);
+  const origin = httpsEnabled ? `https://${host}.${baseDomain}` : `http://${host}.${baseDomain}:${port}`;
+  return `${origin}/?token=${encodeURIComponent(token)}`;
+}
+
+/** The server can go online before the portable dashboard's first token report. */
+export async function resolveKodaDashUrl(
+  selected: ServerRow,
+  httpsEnabled: boolean,
+  refresh: () => Promise<ServerRow[]>,
+  wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
+): Promise<string> {
+  // Cover one full 10-second app status interval. Never use a stale token from the card.
+  for (const delay of [0, 1000, 2000, 3000, 3000, 3000]) {
+    if (delay) await wait(delay);
+    const rows = await refresh();
+    const row = rows.find((item) => item.host === selected.host && (!selected.id || item.id === selected.id));
+    if (!row || isDatabase(row) || !isOnline(row.server_version) || !validateKodaPort(row.kodadash_port)) {
+      throw new Error("KodaDash is no longer available for this server. Refresh the server list.");
+    }
+    const url = kodadashUrl(row, httpsEnabled);
+    if (url) return url;
+  }
+  throw new Error("The app hasn't synced the KodaDash token yet. Check KodaDash in the app and try again.");
 }
 
 export interface AppStateDetails {

@@ -34,7 +34,7 @@ import { AnimatedSidebarNav, type AnimatedSidebarItem } from "@/components/anima
 import { OverloadDialog } from "@/components/overload-dialog";
 import { SiteFooter } from "@/components/site-footer";
 import { api, setRateLimitHandler } from "@/lib/api";
-import { avatarInitial, avatarUrl, appStateDetails, kodadashUrl, type AppStateDetails, type Me, type ServerRow } from "@/lib/server-status";
+import { avatarInitial, avatarUrl, appStateDetails, resolveKodaDashUrl, type AppStateDetails, type Me, type ServerRow } from "@/lib/server-status";
 import { supabase } from "@/lib/supabase";
 import { AccountView } from "@/dashboard/account-view";
 import { DatabasesView, ServersView, AppStatusCard } from "@/dashboard/servers-view";
@@ -337,7 +337,6 @@ export function DashboardPage() {
   const [servers, setServers] = useState<ServerRow[]>([]);
   const [serversError, setServersError] = useState("");
   const [appStatus, setAppStatus] = useState<AppStateDetails | null>(null);
-  const [dashHttps, setDashHttps] = useState(false);
   const [busyHost, setBusyHost] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<Record<string, Feedback>>({});
 
@@ -432,23 +431,6 @@ export function DashboardPage() {
     return () => window.clearInterval(timer);
   }, [userId, fetchServers, loadAccount]);
 
-  useEffect(() => {
-    let cancelled = false;
-    supabase
-      .from("app_settings")
-      .select("value")
-      .eq("key", "kodadash_https")
-      .limit(1)
-      .then(({ data }) => {
-        if (cancelled) return;
-        const value = data?.[0]?.value as { enabled?: boolean } | undefined;
-        setDashHttps(Boolean(value?.enabled));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
   function sendCommand(row: ServerRow, action: "start" | "restart" | "stop") {
     setBusyHost(row.host);
     setFeedback((current) => ({
@@ -476,10 +458,45 @@ export function DashboardPage() {
       .finally(() => setBusyHost(null));
   }
 
-  function openKodaDash(row: ServerRow) {
-    const url = kodadashUrl(row, dashHttps);
-    if (!url) return;
-    window.open(url, "_blank", "noopener,noreferrer");
+  async function openKodaDash(row: ServerRow) {
+    // Reserve the tab during the click so the async account refresh isn't blocked.
+    const tab = window.open("about:blank", "_blank");
+    const showError = (text: string) =>
+      setFeedback((current) => ({ ...current, [row.host]: { tone: "err", text } }));
+    if (!tab) {
+      showError("Allow pop-ups to open KodaDash and try again.");
+      return;
+    }
+    tab.opener = null;
+    const pending = tab.document;
+    const policy = pending.createElement("meta");
+    policy.name = "referrer";
+    policy.content = "no-referrer";
+    pending.head.append(policy);
+    pending.title = "Connecting to KodaDash";
+    pending.documentElement.style.colorScheme = "dark";
+    pending.body.style.cssText = "font: 15px system-ui; display: grid; min-height: 90vh; place-items: center";
+    pending.body.textContent = "Connecting to KodaDash…";
+    const waiting = () => {
+      try { return !tab.closed && tab.document === pending; }
+      catch { return false; } // The user navigated away.
+    };
+    try {
+      const { data, error } = await supabase.from("app_settings").select("value").eq("key", "kodadash_https").limit(1);
+      if (error) throw new Error("Could not check the KodaDash connection settings. Try again.");
+      const https = Boolean(data?.[0]?.value?.enabled);
+      const url = await resolveKodaDashUrl(row, https, async () => {
+        if (!waiting()) return [];
+        const { data, error } = await supabase.rpc("rpc_get_servers_for_auth").eq("host", row.host);
+        if (error) throw new Error("Could not refresh KodaDash access. Sign in again and retry.");
+        return (data || []) as ServerRow[];
+      });
+      if (waiting()) tab.location.replace(url);
+    } catch (error) {
+      if (!waiting()) return;
+      tab.close();
+      showError(error instanceof Error ? error.message : "Could not open KodaDash. Try again.");
+    }
   }
 
   if (!ready) {
