@@ -82,14 +82,10 @@ function Rows({ rows }: { rows: [string, string][] }) {
 }
 
 const RETENTION: [string, string][] = [
-  ["Contract and server records", "6 years (2,190 days) under German contract law."],
-  ["Security and abuse evidence", "180 days, for security and abuse prevention."],
-  [
-    "Billing and payment records",
-    "10 years (3,650 days), only if billing records exist. KodaHosting is free, so normally none exist.",
-  ],
+  ["Contract and server summaries", "2,190 days after full account deletion."],
+  ["Security and support summaries", "180 days after full account deletion."],
   ["Backup copies", "Until the backup retention cycle ends."],
-  ["Aggregate extension downloads", "12 months. These counts are not linked to an account."],
+  ["Extension download events", "365 days from the event, followed by daily cleanup."],
 ];
 
 export function DeletionPage({ kind }: { kind: Kind }) {
@@ -115,7 +111,7 @@ export function DeletionPage({ kind }: { kind: Kind }) {
             </h1>
             <p className="mt-4 text-[15px] leading-7 text-zinc-400">
               {isAccount
-                ? "You can remove your KodaHosting account from the app or by email. This page explains what is deleted, what stays on your phone and what we must keep by law."
+                ? "You can request account deletion in the app or by email. Learn what is removed, what stays on your phone and which records can remain."
                 : "You do not have to delete your whole account to remove data. Delete individual items in the app, or ask us to remove specific data while keeping your login."}
             </p>
 
@@ -157,9 +153,9 @@ export function DeletionPage({ kind }: { kind: Kind }) {
                     ]}
                   />
                   <p>
-                    This removes your login from the device and clears your account profile. Your
-                    servers, worlds and files stay on the phone and keep running. It does not delete
-                    your server data or the device record. Use Request full data deletion for that.
+                    This removes your login and clears your account profile. Your worlds and files
+                    stay on the phone. For a review of remaining server and device records, use
+                    Request full data deletion.
                   </p>
                 </Section>
 
@@ -172,9 +168,9 @@ export function DeletionPage({ kind }: { kind: Kind }) {
                     ]}
                   />
                   <p>
-                    After approval, we delete your account and the personal data linked to it. Your
-                    local server files stay on the phone. Delete the server in the app or uninstall
-                    the app if you want those files gone too.
+                    After approval we remove your active account. Some records can remain as
+                    described below. Local server files stay on the phone. Export any worlds you
+                    want to keep before deleting a server or uninstalling the app.
                   </p>
                 </Section>
 
@@ -191,7 +187,7 @@ export function DeletionPage({ kind }: { kind: Kind }) {
                       ],
                       [
                         "Server records",
-                        "Servers are removed from KodaHosting and marked deleted. They no longer appear in your account, the dashboard or public lists.",
+                        "Server records are marked as deleted. They can remain in the database even after they disappear from your dashboard.",
                       ],
                       [
                         "Notifications",
@@ -199,7 +195,7 @@ export function DeletionPage({ kind }: { kind: Kind }) {
                       ],
                       [
                         "Support tickets",
-                        "Your reporter ID is replaced with “deleted”. Ticket content can stay for support history without a link to you. Ask us if you want the content removed as well.",
+                        "Account identifiers are replaced. Messages and attachments can still identify you. Anyone with an ordinary attachment link may still access it. Ask us to review or remove specific messages and attachments.",
                       ],
                       [
                         "Published extensions",
@@ -276,8 +272,9 @@ export function DeletionPage({ kind }: { kind: Kind }) {
 
             <Section title="What we may keep">
               <p>
-                Some records must be kept by law or for security. They are stored in a separate,
-                access-restricted table and deleted automatically when the deadline ends.
+                After full account deletion, we keep restricted summaries to document service use,
+                handle disputes and prevent abuse. Daily cleanup removes expired summaries. These
+                periods do not apply to original tickets, files or server records.
               </p>
               <Rows rows={RETENTION} />
               <p>

@@ -432,15 +432,9 @@ export function DocsPage() {
                   <p className="font-mono text-xs text-zinc-500">Authorship notice</p>
                   <p className="mt-2 text-sm leading-6 text-zinc-400">
                     <strong className="font-semibold text-zinc-100">About these docs.</strong>{" "}
-                    Large parts of this documentation were drafted with the assistance of an AI
-                    language model (deepseek-flash-v4.1) and reviewed by the developer. The AI was
-                    used for the wording, the structure and the examples only. The KodaHosting
-                    Android application itself, its server hosting logic, the networking
-                    infrastructure and all executable code are written entirely by the developer and
-                    are not AI-generated; where this documentation describes code, the code is the
-                    source of truth. Legal responsibility for all content, including the AI-assisted
-                    sections, rests with the developer and their legal guardians, as set out in the
-                    Impressum.
+                    AI tools helped draft parts of the documentation and implement features.
+                    Check the source for your installed version if an example behaves differently.
+                    The imprint lists the contact for questions about this site.
                   </p>
                 </section>
               </>

@@ -160,6 +160,16 @@
     "type": "txt"
   },
   {
+    "file": "libarchive.txt",
+    "title": "libarchive 3.8.11 (RAR and RAR5)",
+    "type": "txt"
+  },
+  {
+    "file": "libcrypt.txt",
+    "title": "Termux libcrypt (BSD-2-Clause)",
+    "type": "txt"
+  },
+  {
     "file": "libdatachannel.txt",
     "title": "libdatachannel",
     "type": "txt"
@@ -230,6 +240,11 @@
     "type": "txt"
   },
   {
+    "file": "openjdk_notices.txt",
+    "title": "OpenJDK 25 module notices",
+    "type": "txt"
+  },
+  {
     "file": "openssl.txt",
     "title": "OpenSSL",
     "type": "txt"
@@ -290,11 +305,6 @@
     "type": "txt"
   },
   {
-    "file": "react_bits.txt",
-    "title": "React Bits (MIT + Commons Clause)",
-    "type": "txt"
-  },
-  {
     "file": "redis.txt",
     "title": "Redis In-Memory Data Store",
     "type": "txt"
@@ -340,8 +350,8 @@
     "type": "txt"
   },
   {
-    "file": "unrar_license.txt",
-    "title": "Junrar and UnRAR",
+    "file": "termux_notices.txt",
+    "title": "Termux library inventory and notices",
     "type": "txt"
   },
   {
@@ -357,6 +367,11 @@
   {
     "file": "zlib.txt",
     "title": "zlib",
+    "type": "txt"
+  },
+  {
+    "file": "xiaomi_17_pro_max_3d_model.txt",
+    "title": "Xiaomi 17 Pro Max 3D model (website)",
     "type": "txt"
   }
 ]

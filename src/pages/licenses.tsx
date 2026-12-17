@@ -81,8 +81,11 @@ export function LicensesPage() {
                   Licenses
                 </h1>
                 <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-400">
-                  Every third-party licence that ships with the app, the server engines, the tunnel
-                  and the site. Texts are shown in full; PDFs open in a new tab.
+                  Search the licences and notices for KodaHosting and bundled components. For the
+                  Android build, see the{" "}
+                  <a className="text-white underline underline-offset-4" href="https://github.com/libredroid-project/KodaNetwork/tree/main/distribution/v0.149beta">
+                    v0.149beta sources and build instructions
+                  </a>.
                 </p>
                 <div className="relative mt-6 max-w-sm">
                   <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-zinc-500" />
