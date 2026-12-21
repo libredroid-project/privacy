@@ -100,9 +100,9 @@ function AppSetupSteps() {
           Enable KodaDash MCP
         </h3>
         <p className="mt-1.5 text-xs leading-5 text-zinc-400">
-          Open your Paper, Purpur, Folia, Forge, Fabric or NeoForge server in the KodaHosting app, go to{" "}
-          <span className="font-mono text-zinc-200">KodaDash &rarr; AI access (MCP)</span>, and turn
-          on MCP under Connection.
+          In server settings, enable the KodaDash public beta. Start the server, then open{" "}
+          <span className="font-mono text-zinc-200">AI access (MCP) &rarr; Connection</span>.
+          MCP has its own token. On older Forge and Fabric versions, some tools are unavailable.
         </p>
       </div>
       <div className="rounded-2xl bg-[#09090b] p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
@@ -141,7 +141,6 @@ export function McpPage() {
   const [servers, setServers] = useState<ServerRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [dashHttps, setDashHttps] = useState(true);
 
   const [selectedHost, setSelectedHost] = useState<string>("");
   const [client, setClient] = useState<McpClientId>("claude-code");
@@ -157,25 +156,6 @@ export function McpPage() {
       setOverload((current) => ({ open: true, seconds, nonce: current.nonce + 1 })),
     );
     return () => setRateLimitHandler(null);
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    supabase
-      .from("app_settings")
-      .select("value")
-      .eq("key", "kodadash_https")
-      .limit(1)
-      .then(({ data }) => {
-        if (cancelled) return;
-        const value = data?.[0]?.value as { enabled?: boolean } | undefined;
-        if (value && typeof value.enabled === "boolean") {
-          setDashHttps(value.enabled);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
   }, []);
 
   const fetchServers = useCallback(async (background = false) => {
@@ -233,7 +213,7 @@ export function McpPage() {
     setProbe({ status: "idle" });
   }, [selectedHost]);
 
-  const endpointUrl = selectedServer ? mcpEndpointUrl(selectedServer, dashHttps) : "";
+  const endpointUrl = selectedServer ? mcpEndpointUrl(selectedServer) : "";
   const serverSlug = selectedServer ? mcpServerSlug(selectedServer.host) : "kodahosting-server";
   const clientMeta = MCP_CLIENTS.find((c) => c.id === client) || MCP_CLIENTS[0];
 
@@ -464,7 +444,7 @@ export function McpPage() {
                     <Smartphone className="size-5" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="font-mono text-xs text-brand-ink">APP SETUP REQUIRED FIRST</p>
+                    <p className="font-mono text-xs text-brand-ink">Set up in the Android app</p>
                     <h2 className="mt-1 font-display text-2xl font-medium tracking-[-0.025em] text-white">
                       No server with KodaDash MCP found yet
                     </h2>
@@ -517,7 +497,7 @@ export function McpPage() {
                   {mcpServers.map((row) => {
                     const active = row.host === selectedHost;
                     const status = getStatusDetails(row.server_version, row.last_online);
-                    const url = mcpEndpointUrl(row, dashHttps);
+                    const url = mcpEndpointUrl(row);
                     return (
                       <button
                         key={row.id || row.host}

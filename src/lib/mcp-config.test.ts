@@ -14,23 +14,21 @@ test("hasKodaDash filters out databases and servers without kodadash_port", () =
   assert.equal(hasKodaDash({ host: "db_main", kodadash_port: 25600 }), false);
 });
 
-test("mcpEndpointUrl respects https toggle and base domain", () => {
+test("mcpEndpointUrl always uses HTTPS on supported domains", () => {
   assert.equal(
-    mcpEndpointUrl({ host: "halloween", base_domain: "kodaserv.eu", kodadash_port: 26001 }, true),
+    mcpEndpointUrl({ host: "halloween", base_domain: "kodaserv.eu", kodadash_port: 26001 }),
     "https://halloween.kodaserv.eu/mcp",
   );
   assert.equal(
-    mcpEndpointUrl({ host: "halloween", base_domain: "kodaserv.eu", kodadash_port: 26001 }, false),
-    "http://halloween.kodaserv.eu:26001/mcp",
+    mcpEndpointUrl({ host: "halloween", base_domain: "kodanetwork.eu", kodadash_port: 50001 }),
+    "https://halloween.kodanetwork.eu/mcp",
   );
 });
 
 test("MCP never invents a tunnel port or an address for an invalid server", () => {
-  for (const https of [true, false]) {
-    assert.equal(mcpEndpointUrl({ host: "forge", kodadash_port: 0 }, https), "");
-    assert.equal(mcpEndpointUrl({ host: "fabric", kodadash_port: 70000 }, https), "");
-    assert.equal(mcpEndpointUrl({ host: "db_test", kodadash_port: 26000 }, https), "");
-  }
+  assert.equal(mcpEndpointUrl({ host: "forge", kodadash_port: 0 }), "");
+  assert.equal(mcpEndpointUrl({ host: "fabric", kodadash_port: 70000 }), "");
+  assert.equal(mcpEndpointUrl({ host: "db_test", kodadash_port: 26000 }), "");
 });
 
 test("mcpServerSlug sanitizes hostnames cleanly", () => {

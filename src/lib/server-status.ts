@@ -94,20 +94,19 @@ export function isDatabase(row: ServerRow): boolean {
   return (row.host || "").startsWith("db_") || row.server_version === "CMD:INSTALL_DB";
 }
 
-export function kodadashUrl(row: ServerRow, httpsEnabled: boolean): string {
+export function kodadashUrl(row: ServerRow): string {
   const host = validateKodaSubdomain(row.host);
   const port = validateKodaPort(row.kodadash_port);
   const token = row.kodadash_token?.trim();
   if (!host || !port || !token || isDatabase(row)) return "";
   const baseDomain = validateKodaBaseDomain(row.base_domain);
-  const origin = httpsEnabled ? `https://${host}.${baseDomain}` : `http://${host}.${baseDomain}:${port}`;
+  const origin = `https://${host}.${baseDomain}`;
   return `${origin}/?token=${encodeURIComponent(token)}`;
 }
 
 /** The server can go online before the portable dashboard's first token report. */
 export async function resolveKodaDashUrl(
   selected: ServerRow,
-  httpsEnabled: boolean,
   refresh: () => Promise<ServerRow[]>,
   wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
 ): Promise<string> {
@@ -119,7 +118,7 @@ export async function resolveKodaDashUrl(
     if (!row || isDatabase(row) || !isOnline(row.server_version, row.last_online) || !validateKodaPort(row.kodadash_port)) {
       throw new Error("KodaDash is no longer available for this server. Refresh the server list.");
     }
-    const url = kodadashUrl(row, httpsEnabled);
+    const url = kodadashUrl(row);
     if (url) return url;
   }
   throw new Error("The app hasn't synced the KodaDash token yet. Check KodaDash in the app and try again.");

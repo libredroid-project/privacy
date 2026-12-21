@@ -13,20 +13,18 @@ const forge: ServerRow = {
 
 test("KodaDash never opens a tokenless URL or uses the MCP token", () => {
   const row = { ...forge, mcp_token: "separate" };
-  for (const https of [false, true]) {
-    for (const token of [null, undefined, "", "   "]) {
-      assert.equal(kodadashUrl({ ...row, kodadash_token: token }, https), "");
-    }
-    const valid = { ...row, kodadash_token: "owner" };
-    assert.equal(kodadashUrl({ ...valid, host: "bad/host" }, https), "");
-    assert.equal(kodadashUrl({ ...valid, kodadash_port: 0 }, https), "");
-    assert.equal(kodadashUrl({ ...valid, server_version: "CMD:INSTALL_DB" }, https), "");
+  for (const token of [null, undefined, "", "   "]) {
+    assert.equal(kodadashUrl({ ...row, kodadash_token: token }), "");
   }
+  const valid = { ...row, kodadash_token: "owner" };
+  assert.equal(kodadashUrl({ ...valid, host: "bad/host" }), "");
+  assert.equal(kodadashUrl({ ...valid, kodadash_port: 0 }), "");
+  assert.equal(kodadashUrl({ ...valid, server_version: "CMD:INSTALL_DB" }), "");
 });
 
 test("Forge 1.12.2 waits for the owner token even if the server is already online", async () => {
   let elapsed = 0;
-  const url = await resolveKodaDashUrl(forge, true, async () => [
+  const url = await resolveKodaDashUrl(forge, async () => [
     { ...forge, id: "another", host: "other", kodadash_token: "wrong" },
     elapsed < 10000 ? forge : { ...forge, kodadash_token: "own+er&?=%" },
   ], async (ms) => { elapsed += ms; });
@@ -34,23 +32,23 @@ test("Forge 1.12.2 waits for the owner token even if the server is already onlin
   assert.equal(new URL(url).searchParams.get("token"), "own+er&?=%");
 });
 
-test("KodaDash uses the refreshed token and tunnel port, never the cached card", async () => {
-  const url = await resolveKodaDashUrl({ ...forge, kodadash_token: "stale" }, false, async () => [
+test("KodaDash uses the refreshed token and never exposes the tunnel port", async () => {
+  const url = await resolveKodaDashUrl({ ...forge, kodadash_token: "stale" }, async () => [
     { ...forge, kodadash_token: "current", kodadash_port: 32777 },
   ]);
-  assert.equal(url, "http://forge.kodaserv.eu:32777/?token=current");
+  assert.equal(url, "https://forge.kodaserv.eu/?token=current");
 });
 
 test("KodaDash stops on missing access, a reused hostname or an offline server", async () => {
   const previous = { ...forge, kodadash_token: "stale" };
   for (const rows of [[], [{ ...previous, id: "other" }], [{ ...previous, server_version: "OFFLINE|1.12.2" }]]) {
-    await assert.rejects(resolveKodaDashUrl(previous, true, async () => rows), /no longer available/);
+    await assert.rejects(resolveKodaDashUrl(previous, async () => rows), /no longer available/);
   }
 });
 
 test("KodaDash reports a missing token after a bounded wait", async () => {
   let calls = 0;
-  await assert.rejects(resolveKodaDashUrl(forge, true, async () => {
+  await assert.rejects(resolveKodaDashUrl(forge, async () => {
     calls++;
     return [forge];
   }, async () => {}), /hasn't synced/);
@@ -73,5 +71,5 @@ test("a missed server heartbeat expires without masking pending commands or hibe
 test("a recent app ping cannot keep a stale world or its KodaDash link online", async () => {
   const stale = { ...forge, app_last_ping: new Date().toISOString(),
     last_online: new Date(Date.now() - 90_000).toISOString(), kodadash_token: "unused" };
-  await assert.rejects(resolveKodaDashUrl(forge, true, async () => [stale]), /no longer available/);
+  await assert.rejects(resolveKodaDashUrl(forge, async () => [stale]), /no longer available/);
 });

@@ -28,7 +28,8 @@ GROUPS = [
 </ul>
 """),
         ("koda-dash", "The KodaDash web dashboard", """
-<p>KodaDash is a lightweight Java plugin bundled inside your Minecraft server that exposes a web interface over the tunnel. It solves a super practical problem: managing your server from a laptop or browser when you don't have your phone in your hand.</p>
+<p>KodaDash is a public beta. Every account can enable it separately for each supported hosted server. Open the server settings in KodaHosting, turn on KodaDash, then start or restart the server. Open the HTTPS dashboard from the app or your account on the website. Keep the sign-in link private.</p>
+<p>Paper, Purpur and Folia use the plugin. Updated Android builds also support Forge, Fabric and NeoForge. Older Forge and Fabric releases often use the portable dashboard, which requires local RCON. TPS is estimated, command suggestions are limited and inventory editing is unavailable. Controls vary by server version.</p>
 <table>
   <tr><th>Tab</th><th>What you get</th></tr>
   <tr><td>Overview</td><td>live status, online players, RAM usage, TPS history, and info about the phone hosting the server</td></tr>
@@ -41,10 +42,10 @@ GROUPS = [
 <p>KodaDash uses its own access token and optional password. One deliberate safety choice: the backups tab is strictly read-only, so even if someone ever leaked a dashboard token, they couldn't wipe out your only world backups.</p>
 """),
         ("koda-dash-mcp", "MCP for AI clients", """
-<p>Starting with KodaDash 1.2.0, your server exposes a Model Context Protocol (MCP) endpoint. Any AI client that speaks remote MCP can inspect server status, read logs and config files, run console commands, and tweak settings without you needing the phone app open. It connects directly to standard MCP clients rather than locking you into an in-app chat box.</p>
+<p>KodaDash includes an optional Model Context Protocol (MCP) endpoint for AI clients. It starts disabled. Once you enable it, the client can use the tools you allow while your server runs. Start with read-only access.</p>
 <h4>Before you start</h4>
 <ul>
-  <li>A running Paper or Purpur server with KodaDash enabled.</li>
+  <li>A running server with KodaDash enabled. Turn on AI access (MCP) separately and grant only the permissions your client needs.</li>
   <li>KodaHosting v0.147beta / version code 8527 or newer (that build bundles the KodaDash 1.1.0 jar and newer updates).</li>
   <li>Your HTTPS dashboard URL, such as <code>https://your-server.kodaserv.eu/</code>. Your MCP endpoint is simply that same host with <code>/mcp</code> added.</li>
 </ul>

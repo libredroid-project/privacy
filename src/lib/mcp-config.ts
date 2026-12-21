@@ -106,12 +106,12 @@ export function mcpServerSlug(host: string): string {
   return `kodahosting-${clean || "server"}`;
 }
 
-export function mcpEndpointUrl(row: ServerRow, httpsEnabled: boolean): string {
+export function mcpEndpointUrl(row: ServerRow): string {
   const host = validateKodaSubdomain(row.host);
   const port = validateKodaPort(row.kodadash_port);
   if (!host || !port || isDatabase(row)) return "";
   const baseDomain = validateKodaBaseDomain(row.base_domain);
-  return httpsEnabled ? `https://${host}.${baseDomain}/mcp` : `http://${host}.${baseDomain}:${port}/mcp`;
+  return `https://${host}.${baseDomain}/mcp`;
 }
 
 /**

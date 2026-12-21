@@ -479,10 +479,7 @@ export function DashboardPage() {
       catch { return false; } // The user navigated away.
     };
     try {
-      const { data, error } = await supabase.from("app_settings").select("value").eq("key", "kodadash_https").limit(1);
-      if (error) throw new Error("Could not check the KodaDash connection settings. Try again.");
-      const https = Boolean(data?.[0]?.value?.enabled);
-      const url = await resolveKodaDashUrl(row, https, async () => {
+      const url = await resolveKodaDashUrl(row, async () => {
         if (!waiting()) return [];
         const { data, error } = await supabase.rpc("rpc_get_servers_for_auth").eq("host", row.host);
         if (error) throw new Error("Could not refresh KodaDash access. Sign in again and retry.");

@@ -10,7 +10,7 @@ GROUPS = [
   <li><b>The connectivity plane</b> is the tunnel. A bundled reverse proxy client forwards your Minecraft ports and web dashboard through a public server, so your friends can join cleanly without you touching router port forwarding or exposing your home IP.</li>
   <li><b>The control plane</b> is Supabase. It tracks which devices belong to which account, which servers exist, which ports are allocated, which app releases are live, and which extensions passed review. Every write runs through a server-side function that checks a per-device token.</li>
 </ul>
-<p>There's also a fourth piece that's easy to overlook at first: KodaDash. It's a Java plugin running inside your Minecraft server that serves a web dashboard on port 7867. The Android app mirrors small JSON snapshots for stats, backups, and schedules into the server folder, and KodaDash reads them. That's how the web dashboard still shows sensible numbers even while your phone's screen is off and sleeping.</p>
+<p>KodaDash is an optional web dashboard. Enable the public beta in server settings and open it over HTTPS from your account. The Android app shares server statistics, backup details and schedules with the dashboard.</p>
 """),
         ("own-instance", "Your own instance", """
 <p>The public repository gives you the full source code, but it obviously can't include a live production instance. Keys, accounts, domains, and operator admin tools stay private by design. Here's where the boundary sits:</p>
