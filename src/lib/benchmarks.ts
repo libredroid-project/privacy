@@ -66,6 +66,15 @@ export function ranking(items: ModelStats[], search: string, min: number, sort: 
         a.model.localeCompare(b.model),
     );
 }
-export function loadLabel(n: number) {
-  return n === 16 ? "16+" : String(n);
+// A schema version identifies comparable results. There is only one workload.
+export const benchmarkVersion = 3;
+export function stableStage(tps: number, mean: number, p95: number) {
+  return tps >= 19 && mean <= 45 && p95 <= 50;
+}
+export function metricLabel(row: ModelStats, key: SortKey) {
+  if (isProbe(key)) return formatted(row, key);
+  if (key === "capacity") return row.capacity + (row.capacity === 1 ? " client" : " clients");
+  if (key === "devices") return row.devices.toLocaleString() + (row.devices === 1 ? " device" : " devices");
+  if (key === "boot_ms" || key === "save_ms") return (row[key] / 1000).toFixed(2) + " s";
+  return row.score.toLocaleString() + " pts";
 }

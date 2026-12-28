@@ -1,6 +1,7 @@
+import { replay } from "./benchmark-replays.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ranking, loadLabel } from "./benchmarks.ts";
+import { ranking, stableStage, metricLabel } from "./benchmarks.ts";
 const items = ["A", "B", "C"].map((model, index) => ({
   model,
   devices: index + 1,
@@ -19,8 +20,6 @@ test("leaderboard filters and directions leave the original rows intact", () => 
   assert.equal(ranking(items, " a ", 1, "score")[0].model, "A");
   assert.equal(ranking(items, "a", 2, "capacity").length, 0);
   assert.equal(items[0].model, "A");
-  assert.equal(loadLabel(16), "16+");
-  assert.equal(loadLabel(0), "0");
 });
 test("device rankings omit absent GPU tests, use metric sample sizes and prefer lower latency", () => {
   const data = items.map((r, i) => ({
@@ -40,4 +39,31 @@ test("device rankings omit absent GPU tests, use metric sample sizes and prefer 
   assert.equal(ranking(data, "", 2, "gpu10").length, 0);
   assert.equal(ranking(data, "", 2, "single")[0].model, "C");
   assert.equal(ranking(items, "", 1, "single").length, 0);
+});
+
+test("the ranking displays measured capacity without a fixed 16-client ceiling", () => {
+  assert.equal(metricLabel({ ...items[0], capacity: 16 }, "capacity"), "16 clients");
+  assert.equal(metricLabel({ ...items[0], capacity: 97 }, "capacity"), "97 clients");
+  assert.equal(metricLabel(items[0], "boot_ms"), "0.10 s");
+  assert.equal(metricLabel(items[0], "devices"), "1 device");
+});
+test("the public replay applies the server's three limits", () => {
+  assert.equal(stableStage(19, 45, 50), true);
+  assert.equal(stableStage(18.99, 45, 50), false);
+  assert.equal(stableStage(20, 45.1, 50), false);
+  assert.equal(stableStage(20, 15, 50.1), false);
+});
+
+test("the desktop replay has a verified stable stage and an adjacent failure", () => {
+  let highest = 0,
+    lowest = Infinity,
+    chunks = 0;
+  for (const [players, tps, mean, p95, sent] of replay) {
+    assert.ok(sent >= chunks && players > highest && players < lowest);
+    chunks = sent;
+    if (stableStage(tps, mean, p95)) highest = players;
+    else lowest = players;
+  }
+  assert.ok(highest > 16);
+  assert.equal(lowest, highest + 1);
 });
