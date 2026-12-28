@@ -14,7 +14,6 @@ import { SiteFooter } from "@/components/site-footer";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { publicApi } from "@/lib/public-api";
-import { BenchmarkArt } from "@/components/benchmark-art";
 import {
   diagnostics,
   isProbe,
@@ -29,7 +28,7 @@ import {
   type SortKey,
 } from "@/lib/benchmarks";
 
-const panel = "rounded-2xl border border-sky-200/10 bg-[#101b30]/80";
+const panel = "rounded-2xl bg-[#09090b]";
 const deviceKeys = Object.keys(diagnostics) as Diagnostic[];
 const select = "h-10 rounded-xl border border-white/10 bg-zinc-950 px-3 text-sm text-zinc-200";
 const seconds = (ms: number) => (ms / 1000).toFixed(2) + " s";
@@ -51,6 +50,22 @@ function compareRows(rows: ModelStats[]) {
   for (const key of deviceKeys) metrics.push([diagnostics[key][0], (r) => formatted(r, key)]);
   return (
     <div className="overflow-auto">
+      <div className="my-4 space-y-3">
+        {rows.map((r, i) => (
+          <div key={r.model}>
+            <div className="mb-1 flex justify-between gap-3 text-xs">
+              <span className="break-all">{r.model}</span>
+              <strong className="shrink-0">{r.score.toLocaleString()} pts</strong>
+            </div>
+            <div className="h-2 overflow-hidden rounded-full bg-white/10">
+              <div
+                className={"h-full rounded-full " + ["bg-blue-400", "bg-emerald-400", "bg-violet-400"][i]}
+                style={{ width: (r.score / 16950) * 100 + "%" }}
+              />
+            </div>
+          </div>
+        ))}
+      </div>
       <table className="w-full text-left text-sm tabular-nums">
         <thead>
           <tr>
@@ -116,31 +131,27 @@ export function Benchmarks() {
   const maximum = rows.reduce((v, r) => Math.max(v, measurement(r, sort) ?? 0), 1);
   const chosen = (board?.items || []).filter((row) => selected.includes(row.model));
   return (
-    <div className="flex min-h-svh flex-col bg-[#080e1c] text-zinc-100">
+    <div className="flex min-h-svh flex-col bg-black text-zinc-100">
       <SiteHeader active="benchmarks" />
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-20 pt-28 sm:px-6">
-        <div className="grid items-center gap-6 md:grid-cols-[1fr_34%]">
+        <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
           <div>
-            <p className="flex items-center gap-2 font-mono text-xs text-cyan-300">
+            <p className="flex items-center gap-2 font-mono text-xs text-brand-ink">
               <Gauge className="size-4" />
               Minecraft Java 1.21.4 · Suite 1
             </p>
-            <h1 className="resend-title mt-3 font-display text-4xl font-medium tracking-[-.04em] sm:text-5xl">
+            <h1 className="resend-title mt-2 font-display text-3xl font-medium tracking-[-0.035em] sm:text-4xl lg:text-5xl">
               Hosting benchmarks
             </h1>
-            <p className="mt-4 max-w-xl text-[15px] leading-6 text-zinc-400">
+            <p className="mt-3 max-w-xl text-[15px] leading-7 text-zinc-400">
               Compare how Android phones handle a real Minecraft world as more simulated players join, move
               and load terrain.
             </p>
-            <a
-              href="#run"
-              className="mt-5 inline-flex h-11 w-fit items-center gap-2 rounded-full bg-cyan-300 px-5 text-sm font-semibold text-slate-950 hover:bg-cyan-200"
-            >
-              <Smartphone className="size-4" />
-              Test my phone
-            </a>
           </div>
-          <BenchmarkArt />
+          <a href="#run" className="koda-btn-pill h-10 w-fit shrink-0 px-4 text-sm">
+            <Smartphone className="size-4" />
+            Test my phone
+          </a>
         </div>
         <div className="mb-8 mt-9 grid grid-cols-2 gap-3 md:grid-cols-4">
           {(
@@ -212,7 +223,7 @@ export function Benchmarks() {
           </select>
         </div>
         {isProbe(sort) && (
-          <p className="mb-4 text-sm text-cyan-200">
+          <p className="mb-4 text-sm text-zinc-300">
             {diagnostics[sort][0]} · {sort === "rtt" ? "Lower is better" : "Higher is better"}. Sample filters
             count devices reporting this measurement.
           </p>
@@ -242,13 +253,13 @@ export function Benchmarks() {
             </div>
           ) : board && !board.devices ? (
             <div className="mx-auto max-w-lg px-5 py-14 text-center">
-              <BarChart3 className="mx-auto mb-4 size-8 text-cyan-300" />
+              <BarChart3 className="mx-auto mb-4 size-8 text-zinc-400" />
               <h3 className="text-lg font-medium">No shared results yet</h3>
               <p className="mt-2 text-sm leading-6 text-zinc-400">
                 The first published run will appear here with its model, score, stable client count and tick
                 times. Private tests stay on the phone.
               </p>
-              <a className="mt-4 inline-flex items-center gap-1 text-sm text-cyan-300" href="#run">
+              <a className="mt-4 inline-flex items-center gap-1 text-sm text-brand-ink" href="#run">
                 How to contribute <ChevronDown className="size-4" />
               </a>
             </div>
@@ -280,7 +291,7 @@ export function Benchmarks() {
                   )}
                   <div className="mt-2 h-1.5 rounded-full bg-white/10">
                     <div
-                      className="h-full rounded-full bg-gradient-to-r from-blue-500 via-cyan-300 to-emerald-300"
+                      className="h-full rounded-full bg-blue-400"
                       style={{
                         width:
                           (isProbe(sort) ? (measurement(r, sort) ?? 0) / maximum : r.score / 16950) * 100 +
@@ -298,7 +309,7 @@ export function Benchmarks() {
                 <label className="flex cursor-pointer items-center gap-2 text-sm">
                   <input
                     type="checkbox"
-                    className="accent-cyan-300"
+                    className="accent-brand-ink"
                     checked={selected.includes(r.model)}
                     disabled={selected.length >= 3 && !selected.includes(r.model)}
                     onChange={(e) =>
@@ -321,9 +332,8 @@ export function Benchmarks() {
         <section className={panel + " mt-8 p-6"}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-xl font-medium">Device tests</h2>
-            <span className="font-mono text-xs text-cyan-300">08 / LOCAL</span>
           </div>
-          <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-400">
+          <p className="mt-2 max-w-3xl text-sm leading-6 text-zinc-400">
             Choose a measurement to rank devices. The Minecraft hosting score only uses real server stages.
             Hardware-only runs stay private.
           </p>
@@ -341,20 +351,20 @@ export function Benchmarks() {
                     document.querySelector("#rankings")?.scrollIntoView();
                   }}
                   className={
-                    "rounded-xl border p-4 text-left transition hover:border-cyan-200/70 " +
-                    (sort === key ? "border-cyan-300 bg-cyan-300/10" : "border-white/10 bg-slate-950/30")
+                    "rounded-xl border p-4 text-left transition hover:border-white/30 " +
+                    (sort === key ? "border-white/30 bg-white/10" : "border-white/10 bg-white/[0.025]")
                   }
                 >
-                  <div className="font-mono text-[11px] text-sky-300">
+                  <div className="font-mono text-[11px] text-zinc-400">
                     0{i + 1} / {diagnostics[key][1]}
                   </div>
                   <div className="mt-2 text-sm font-medium">{diagnostics[key][0]}</div>
-                  {best && <div className="mt-2 text-xs text-slate-400">Best · {formatted(best, key)}</div>}
+                  {best && <div className="mt-2 text-xs text-zinc-400">Best · {formatted(best, key)}</div>}
                 </button>
               );
             })}
           </div>
-          <p className="mt-4 text-sm leading-6 text-slate-400">
+          <p className="mt-4 text-sm leading-6 text-zinc-400">
             CPU tests generate 16³ voxel sections with one or four threads. Compression uses deflate. Storage
             writes and syncs 32 MiB before a cached read. TCP reports the median round trip on the phone. The
             GPU renders a 512 × 512 terrain scene offscreen. Unsupported results are omitted.
