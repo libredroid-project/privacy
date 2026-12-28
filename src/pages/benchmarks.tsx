@@ -298,6 +298,10 @@ export function Benchmarks() {
   useEffect(() => {
     const root = page.current!;
     const header = root.querySelector("header")!;
+    // Android links directly to the board. The browser may have tried the fragment before React mounted.
+    if (location.hash === "#rankings" || location.hash === "#run") {
+      document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: "instant" });
+    }
     let anchor = Math.max(0, window.scrollY);
     const followScroll = () => {
       const y = Math.max(0, window.scrollY);
@@ -359,10 +363,16 @@ export function Benchmarks() {
               until it finds the highest stable load.
             </p>
           </div>
-          <a href="#run" className="koda-btn-black h-10 w-fit shrink-0 px-4 text-sm">
-            <Smartphone className="size-4 text-brand-ink" />
-            Test my phone
-          </a>
+          <div className="flex shrink-0 flex-wrap justify-center gap-2">
+            <a href="#rankings" className="koda-btn-black h-10 w-fit px-4 text-sm">
+              <BarChart3 className="size-4 text-sky-300" />
+              Rankings
+            </a>
+            <a href="#run" className="koda-btn-black h-10 w-fit px-4 text-sm">
+              <Smartphone className="size-4 text-brand-ink" />
+              Test my phone
+            </a>
+          </div>
         </div>
         <Replay />
         <div className="mb-4 mt-10 flex flex-wrap items-center justify-between gap-3">
