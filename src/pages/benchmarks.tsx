@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import "./benchmarks.css";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDownToLine,
   BarChart3,
@@ -107,24 +108,49 @@ function compareRows(rows: ModelStats[]) {
 
 function Replay() {
   const steps = replay;
-  // Show the measured boundary first, then let visitors inspect or replay the approach.
+  // Motion replays recorded measurements, never a generated phone score.
   const peak = steps.reduce(
     (best, row, i) => (stableStage(row[1], row[2], row[3]) && row[0] > steps[best][0] ? i : best),
     0,
   );
-  const [chosen, setChosen] = useState<number>();
+  const container = useRef<HTMLElement>(null);
+  const [chosen, setChosen] = useState<number | undefined>(() =>
+    matchMedia("(prefers-reduced-motion: reduce)").matches ? undefined : 0,
+  );
   const index = chosen ?? peak;
-  const [playing, setPlaying] = useState(false);
+  const [playing, setPlaying] = useState(chosen !== undefined);
+  const [visible, setVisible] = useState(false);
   const last = index === steps.length - 1;
   useEffect(() => {
-    if (!playing) return;
-    if (last) {
-      setPlaying(false);
-      return;
-    }
-    const timer = window.setTimeout(() => setChosen(index + 1), 1500);
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const change = () => {
+      if (motion.matches) setPlaying(false);
+    };
+    let onscreen = false;
+    const visibility = () => setVisible(onscreen && !document.hidden);
+    const observer = new IntersectionObserver(([entry]) => {
+      onscreen = entry.isIntersecting;
+      visibility();
+    });
+    observer.observe(container.current!);
+    document.addEventListener("visibilitychange", visibility);
+    motion.addEventListener("change", change);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", visibility);
+      motion.removeEventListener("change", change);
+    };
+  }, []);
+  useEffect(() => {
+    if (!playing || !visible) return;
+    const timer = window.setTimeout(() => {
+      if (last) {
+        setPlaying(false);
+        setChosen(undefined);
+      } else setChosen(index + 1);
+    }, 1400);
     return () => window.clearTimeout(timer);
-  }, [playing, last, index]);
+  }, [playing, visible, last, index]);
   const [clients, tps, mean, p95, chunks] = steps[index];
   const passed = stableStage(tps, mean, p95);
   const max = Math.min(100, Math.max(60, ...steps.map((s) => s[3] * 1.12)));
@@ -134,15 +160,23 @@ function Replay() {
       : [village, ridge, forest][Math.min(2, Math.floor((index * 3) / steps.length))];
   const height = (ms: number) => Math.min(100, Math.max(2, (ms / max) * 100)) + "%";
   return (
-    <section aria-label="Test preview" className={panel + " mt-5 grid overflow-hidden lg:grid-cols-2"}>
-      <div className="relative isolate flex min-h-56 flex-col justify-end overflow-hidden p-6 sm:min-h-64 sm:p-8">
-        <img
-          className="absolute inset-0 -z-20 size-full object-cover"
-          src={scene}
-          alt="Terrain from the Minecraft benchmark world"
-          width="1056"
-          height="516"
-        />
+    <section
+      ref={container}
+      aria-label="Test preview"
+      className={panel + " mt-5 grid overflow-hidden lg:grid-cols-2"}
+    >
+      <div className="relative isolate flex min-h-56 flex-col items-center justify-end overflow-hidden p-6 text-center sm:min-h-64 sm:p-8 lg:items-start lg:text-left">
+        {[village, ridge, forest].map((image) => (
+          <img
+            key={image}
+            className="absolute inset-0 -z-20 size-full object-cover transition-opacity duration-500 motion-reduce:transition-none"
+            style={{ opacity: image === scene ? 1 : 0 }}
+            src={image}
+            alt={image === scene ? "Terrain from the Minecraft benchmark world" : ""}
+            width="1056"
+            height="516"
+          />
+        ))}
         <div className="absolute inset-0 -z-10 bg-gradient-to-t from-black via-black/60 to-transparent" />
         <h2 className="font-display text-2xl font-medium tracking-tight text-white sm:text-3xl">
           The test world
@@ -159,27 +193,30 @@ function Replay() {
             type="button"
             className="koda-btn-pill h-9 shrink-0 px-3.5 text-xs"
             onClick={() => {
-              if (last || chosen === undefined) setChosen(0);
+              if (!playing && (last || chosen === undefined)) setChosen(0);
               setPlaying(!playing);
             }}
           >
             {playing ? (
               <Pause className="size-3.5" />
-            ) : chosen !== undefined && last ? (
+            ) : chosen === undefined || last ? (
               <RotateCcw className="size-3.5" />
             ) : (
               <Play className="size-3.5" />
             )}
-            {playing ? "Pause" : chosen === undefined ? "Play stages" : last ? "Replay" : "Resume"}
+            {playing ? "Pause" : chosen === undefined || last ? "Replay" : "Resume"}
           </button>
         </div>
         <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2 tabular-nums">
-          <strong className="font-display text-3xl font-medium tracking-tight">
+          <strong key={clients} className="replay-clients font-display text-3xl font-medium tracking-tight">
             {clients} {clients === 1 ? "client" : "clients"}
           </strong>
-          <span className={passed ? "text-sm text-emerald-300" : "text-sm text-rose-300"}>
-            {passed ? "Stable" : "Overloaded"} · {tps.toFixed(2)} TPS
-          </span>
+          <div className="flex items-center gap-3 text-sm">
+            <span className={passed ? "text-emerald-300" : "text-rose-300"}>
+              {passed ? "Stable" : "Overloaded"}
+            </span>
+            <span>{tps.toFixed(2)} TPS</span>
+          </div>
         </div>
         <div
           className="relative mt-5 flex h-24 items-stretch gap-0.5"
@@ -201,7 +238,7 @@ function Replay() {
                 aria-label={label}
                 aria-pressed={i === index}
                 className={
-                  "relative flex min-w-0 flex-1 items-end justify-center gap-px rounded-t-sm transition-opacity hover:opacity-100 focus-visible:opacity-100 " +
+                  "replay-bar relative flex min-w-0 flex-1 items-end justify-center gap-px rounded-t-sm transition-opacity hover:opacity-100 focus-visible:opacity-100 " +
                   (index === i ? "bg-white/10 opacity-100" : i < index ? "opacity-85" : "opacity-65")
                 }
                 onClick={() => {
@@ -241,8 +278,12 @@ function Replay() {
           <span className="text-rose-300">50 ms limit</span>
         </div>
         <p className="mt-3 text-xs tabular-nums text-zinc-400">
-          {chosen === undefined ? "Highest stable load" : `Stage ${index + 1} of ${steps.length}`} ·{" "}
-          {chunks.toLocaleString()} chunks sent
+          <span className="flex justify-between gap-2">
+            <span>
+              {chosen === undefined ? "Highest stable load" : `Stage ${index + 1} of ${steps.length}`}
+            </span>
+            <span>{chunks.toLocaleString()} chunks sent</span>
+          </span>
           {steps.some((row) => row[3] > max) && (
             <span className="block mt-1">↑ Above {max} ms. Select a bar for the exact reading.</span>
           )}
@@ -253,6 +294,23 @@ function Replay() {
 }
 
 export function Benchmarks() {
+  const page = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const root = page.current!;
+    const header = root.querySelector("header")!;
+    let anchor = Math.max(0, window.scrollY);
+    const followScroll = () => {
+      const y = Math.max(0, window.scrollY);
+      if (y < 64 || header.querySelector('[aria-expanded="true"]') || header.matches(":focus-within")) {
+        root.classList.remove("reading");
+      } else if (Math.abs(y - anchor) < 6) return;
+      else root.classList.toggle("reading", y > anchor);
+      anchor = y;
+    };
+    window.addEventListener("scroll", followScroll, { passive: true });
+    return () => window.removeEventListener("scroll", followScroll);
+  }, []);
+
   const [board, setBoard] = useState<Board>();
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -287,10 +345,10 @@ export function Benchmarks() {
   const maximum = rows.reduce((v, r) => Math.max(v, measurement(r, sort) ?? 0), 1);
   const chosen = (board?.items || []).filter((row) => selected.includes(row.model));
   return (
-    <div className="flex min-h-svh flex-col bg-black text-zinc-100">
+    <div ref={page} className="benchmark-page flex min-h-svh flex-col bg-black text-zinc-100">
       <SiteHeader active="benchmarks" />
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-20 pt-28 sm:px-6">
-        <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
+        <div className="flex flex-col items-center justify-between gap-5 text-center sm:flex-row sm:items-end sm:text-left">
           <div>
             <p className="font-mono text-xs text-brand-ink">Minecraft Java 1.21.4</p>
             <h1 className="resend-title mt-2 font-display text-3xl font-medium tracking-[-0.035em] sm:text-4xl lg:text-5xl">
@@ -314,7 +372,7 @@ export function Benchmarks() {
             </h2>
             <p className="mt-1 text-sm text-zinc-400">
               {board &&
-                `${board.models} ${board.models === 1 ? "model" : "models"} · ${board.devices} ${board.devices === 1 ? "device" : "devices"}`}
+                `${board.models} ${board.models === 1 ? "model" : "models"} across ${board.devices} ${board.devices === 1 ? "device" : "devices"}`}
             </p>
           </div>
           <button
@@ -374,8 +432,8 @@ export function Benchmarks() {
         )}
         {isProbe(sort) && (
           <p className="mb-4 text-sm text-zinc-300">
-            {diagnostics[sort][0]} · {sort === "rtt" ? "Lower is better" : "Higher is better"}. Sample filters
-            count devices reporting this measurement.
+            {sort === "rtt" ? "Lower is better" : "Higher is better"} for {diagnostics[sort][0]}. Sample
+            filters count devices reporting this measurement.
           </p>
         )}
         {failed && (
@@ -406,7 +464,7 @@ export function Benchmarks() {
               <BarChart3 className="mx-auto mb-4 size-8 text-zinc-400" />
               <h3 className="text-lg font-medium">No shared results yet</h3>
               <p className="mt-2 text-sm leading-6 text-zinc-400">
-                Publish a completed run from KodaHosting to add your phone. The desktop replay above is an
+                Complete a hosting test in KodaHosting to add your phone. The desktop replay above is an
                 example and never enters the rankings.
               </p>
               <a className="mt-4 inline-flex items-center gap-1 text-sm text-brand-ink" href="#run">
@@ -426,8 +484,8 @@ export function Benchmarks() {
                   <div>
                     <h3 className="break-all font-medium">{r.model}</h3>
                     <p className="text-xs text-zinc-400">
-                      {r.devices} {r.devices === 1 ? "device" : "devices"} · {r.capacity.toLocaleString()}{" "}
-                      stable
+                      {r.capacity.toLocaleString()} stable clients across {r.devices}{" "}
+                      {r.devices === 1 ? "device" : "devices"}
                     </p>
                   </div>
                 </div>
@@ -435,7 +493,7 @@ export function Benchmarks() {
                   <span className="font-semibold">{metricLabel(r, sort)}</span>
                   {isProbe(sort) && (
                     <p className="mt-1 text-xs text-zinc-400">
-                      {sort === "gpu10" ? r.rendered : r.measured} measured · {r.score.toLocaleString()} pts
+                      {sort === "gpu10" ? r.rendered : r.measured} measured ({r.score.toLocaleString()} pts)
                     </p>
                   )}
                   <div className="mt-2 h-1.5 rounded-full bg-white/10">
@@ -448,10 +506,12 @@ export function Benchmarks() {
                   </div>
                 </div>
                 <div className="text-sm tabular-nums">
-                  {(r.tps100 / 100).toFixed(2)} TPS · p95 {(r.p95_10 / 10).toFixed(1)} ms
-                  <p className="mt-1 text-xs text-zinc-400">
-                    Boot {seconds(r.boot_ms)} · Save {seconds(r.save_ms)}
-                  </p>
+                  <div className="grid grid-cols-2 gap-x-3 gap-y-1">
+                    <span>{(r.tps100 / 100).toFixed(2)} TPS</span>
+                    <span>p95 {(r.p95_10 / 10).toFixed(1)} ms</span>
+                    <span className="text-xs text-zinc-400">Boot {seconds(r.boot_ms)}</span>
+                    <span className="text-xs text-zinc-400">Save {seconds(r.save_ms)}</span>
+                  </div>
                 </div>
                 <label className="flex cursor-pointer items-center gap-2 text-sm">
                   <input
@@ -481,8 +541,7 @@ export function Benchmarks() {
           <p className="mt-3 max-w-3xl text-sm leading-6 text-zinc-400">
             The CPU generates voxel sections with one and four threads. The app also measures compression,
             memory copy, a synced 32 MiB write, cached reads, local TCP latency and an offscreen GPU scene.
-            These measurements are separate from the hosting score. Only complete server runs can be
-            published.
+            These measurements are separate from the hosting score. The app automatically publishes results once the server reaches a confirmed limit.
           </p>
           {board && board.devices > 0 && (
             <div className="mt-4 flex flex-wrap gap-2">
@@ -521,8 +580,9 @@ export function Benchmarks() {
               your phone gets too hot.
             </p>
             <p>
-              Choose Publish this result to share the model and measurements. You can withdraw it from the
-              same screen. No world files, server addresses or logs are included.
+              Before starting, confirm that your result will be public. Each completed run automatically replaces this
+              device’s previous contribution with its model and measurements. You can remove it from the
+              benchmark screen. World files, server addresses and logs stay on your phone.
             </p>
           </section>
           <section className={panel + " space-y-3 p-6 text-sm leading-6 text-zinc-400"}>

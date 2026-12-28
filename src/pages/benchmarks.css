@@ -1,0 +1,42 @@
+/* Keep the benchmark scrollable without drawing a second track beside the charts. */
+@media (forced-colors: none) {
+  html:has(.benchmark-page) {
+    scrollbar-width: none;
+  }
+
+  html:has(.benchmark-page)::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.benchmark-page.reading > header:not(:focus-within):not(:has([aria-expanded="true"])) {
+  translate: 0 -100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .benchmark-page > header {
+    transition: translate 210ms ease-out;
+  }
+
+  .replay-clients {
+    animation: reading-in 260ms ease-out;
+  }
+
+  .replay-bar[aria-pressed="true"] > span:nth-child(-n + 2) {
+    transform-origin: bottom;
+    animation: measured-bar 320ms ease-out;
+  }
+}
+
+@keyframes reading-in {
+  from {
+    opacity: 0.45;
+    transform: translateY(4px);
+  }
+}
+
+@keyframes measured-bar {
+  from {
+    transform: scaleY(0.7);
+  }
+}
