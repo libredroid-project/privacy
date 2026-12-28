@@ -1,3 +1,4 @@
+import { unpack } from "@/lib/studio";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
@@ -22,7 +23,7 @@ import { syntaxHighlighting } from "@codemirror/language";
 import { oneDarkHighlightStyle } from "@codemirror/theme-one-dark";
 import { EditorView } from "@codemirror/view";
 import CodeMirror from "@uiw/react-codemirror";
-import { strToU8, unzipSync, zipSync } from "fflate";
+import { strToU8, zipSync } from "fflate";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -253,7 +254,7 @@ export function CodeEditor({ ext, onPublished }: { ext: DevExtension; onPublishe
       if (bytes.byteLength > MAX_ARCHIVE_COMPRESSED_BYTES) {
         throw new Error("Package exceeds maximum allowed compressed size (20 MB).");
       }
-      const unpacked = unzipSync(bytes);
+      const unpacked = unpack(bytes);
       const unzipped = sanitizeUnpackedArchive(unpacked);
       setFiles(unzipped);
       setBaseline(unzipped);

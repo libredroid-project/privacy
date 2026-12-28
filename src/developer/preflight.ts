@@ -1,3 +1,4 @@
+import { themeProblem } from "@/lib/extension-themes";
 import { PERMISSIONS, type DevExtension } from "@/developer/types";
 
 export type CheckLevel = "pass" | "warn" | "fail";
@@ -27,9 +28,8 @@ export interface PreflightReport {
 }
 
 const VERSION_PATTERN = /^[0-9]+(\.[0-9]+)*$/;
-const COLOR_PATTERN = /^#[0-9A-Fa-f]{6}$/;
 const MAX_PACKAGE_BYTES = 20 * 1024 * 1024;
-const MAX_UNPACKED_BYTES = 64 * 1024 * 1024;
+const MAX_UNPACKED_BYTES = 60 * 1024 * 1024;
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const EXECUTABLE_EXT = /\.(apk|dex|so|dll|exe|bat|cmd|msi|scr|jar)$/i;
 const TEXT_EXT = /\.(json|js|mjs|cjs|jsx|ts|tsx|css|html?|svg|md|txt|xml|ya?ml|java|kt|properties|sh|toml|ini|csv)$/i;
@@ -152,8 +152,8 @@ export function runPreflight(
       "manifest.schema",
       "Manifest",
       "Schema is supported",
-      m.schema == null || Number(m.schema) === 1 ? "Schema 1." : `Schema ${m.schema} is not supported by this app version.`,
-      m.schema == null || Number(m.schema) === 1 ? "pass" : "fail",
+      Number(m.schema) === 1 ? "Schema 1." : `Schema ${m.schema} is not supported by this app version.`,
+      Number(m.schema) === 1 ? "pass" : "fail",
     );
     add(
       "manifest.id",
@@ -313,23 +313,11 @@ export function runPreflight(
       );
     }
 
-    const themes = Array.isArray(m.contributes?.themes) ? m.contributes.themes : [];
-    const badThemes = themes.filter((entry: any) => {
-      if (!entry || typeof entry.id !== "string") return true;
-      if (typeof entry.color !== "string" || !COLOR_PATTERN.test(entry.color)) return true;
-      if (entry.colors && typeof entry.colors === "object") {
-        return Object.values(entry.colors).some((value) => typeof value !== "string" || !COLOR_PATTERN.test(value as string));
-      }
-      return false;
-    });
-    if (themes.length) {
-      add(
-        "files.themes",
-        "Files",
-        "Theme colours are valid",
-        badThemes.length ? `${badThemes.length} theme(s) have a missing or invalid colour.` : `${themes.length} theme(s) use #RRGGBB colours.`,
-        badThemes.length ? "fail" : "pass",
-      );
+    if (m.contributes?.themes !== undefined) {
+      const problem = themeProblem(m.contributes.themes);
+      add("files.themes", "Files", "Theme palettes and shapes",
+        problem || "Names, colors, shapes and unique theme IDs match Android.",
+        problem ? "fail" : "pass");
     }
 
     const tabs = Array.isArray(m.contributes?.server_tabs) ? m.contributes.server_tabs : [];
@@ -363,8 +351,8 @@ export function runPreflight(
     "package.count",
     "Package",
     "File count",
-    `${paths.length} files, limit is 2000.`,
-    paths.length > 2000 ? "fail" : paths.length > 400 ? "warn" : "pass",
+    `${paths.length} files, limit is 800.`,
+    paths.length > 800 ? "fail" : paths.length > 400 ? "warn" : "pass",
   );
 
   const unsafe = paths.filter((path) => {

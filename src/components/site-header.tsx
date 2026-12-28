@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Menu, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-export type NavSection = "overview" | "store" | "docs" | "developer" | "dashboard";
+export type NavSection = "benchmarks" | "overview" | "store" | "docs" | "developer" | "dashboard";
 
 interface HeaderAuth {
   signedIn: boolean;
@@ -18,6 +18,7 @@ interface Props {
 const NAV: { id: NavSection; label: string; href: string }[] = [
   { id: "overview", label: "Overview", href: "/" },
   { id: "store", label: "Store", href: "/store" },
+  { id: "benchmarks", label: "Benchmarks", href: "/benchmarks" },
   { id: "docs", label: "Docs", href: "/docs" },
   { id: "developer", label: "Developers", href: "/developer" },
 ];
@@ -54,10 +55,10 @@ export function SiteHeader({ active, auth }: Props) {
 
   return (
     <header className="site-header-fixed fixed inset-x-0 top-0 z-40 bg-black/80 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-8 px-4 sm:px-6">
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
         <Brand />
 
-        <nav aria-label="Main navigation" className="hidden items-center gap-8 md:flex">
+        <nav aria-label="Main navigation" className="hidden items-center gap-5 lg:flex lg:gap-8">
           {NAV.map((item) => {
             const isActive = active === item.id;
             return (
@@ -95,7 +96,7 @@ export function SiteHeader({ active, auth }: Props) {
           )}
           <button
             type="button"
-            className="inline-flex size-9 items-center justify-center rounded-full bg-white/[0.06] text-zinc-300 transition-colors hover:bg-white/[0.12] hover:text-white md:hidden"
+            className="inline-flex size-9 items-center justify-center rounded-full bg-white/[0.06] text-zinc-300 transition-colors hover:bg-white/[0.12] hover:text-white lg:hidden"
             aria-label={open ? "Close navigation menu" : "Open navigation menu"}
             aria-expanded={open}
             onClick={() => setOpen((v) => !v)}
@@ -106,7 +107,7 @@ export function SiteHeader({ active, auth }: Props) {
       </div>
 
       {open && (
-        <div className="bg-[#060608] px-4 py-4 md:hidden">
+        <div className="bg-[#060608] px-4 py-4 lg:hidden">
           <div className="flex flex-col gap-1">
             {NAV.map((item) => (
               <a

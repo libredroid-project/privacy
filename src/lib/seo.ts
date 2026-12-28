@@ -10,6 +10,7 @@ export const DEFAULT_GOOGLE_FONTS_HREF =
 
 export const HTML_ENTRIES = [
   "index.html",
+  "benchmarks.html",
   "store.html",
   "dashboard.html",
   "developer.html",
@@ -148,6 +149,12 @@ export const SEO_PAGES: Record<HtmlEntryKey, SeoPageConfig> = {
         },
       ],
     },
+  },
+  "benchmarks.html": {
+    title: "Minecraft Hosting Benchmarks for Android | KodaHosting",
+    description: "Compare public Minecraft Java hosting scores, stable client loads, tick timings and world saves by Android device model.",
+    canonicalPath: "/benchmarks",
+    robots: "index, follow, max-image-preview:large",
   },
   "store.html": {
     title: "KodaHosting Extension Store - Themes, Tools & Language Packs",

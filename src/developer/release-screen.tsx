@@ -1,3 +1,4 @@
+import { unpack } from "@/lib/studio";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
@@ -14,7 +15,6 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { unzipSync } from "fflate";
 import type { DevExtension, DevVersion } from "@/developer/types";
 import { formatBytes, formatDate, latestVersion, PERMISSIONS } from "@/developer/types";
 import { publishErrorText, publishVersion } from "@/developer/publish";
@@ -50,7 +50,7 @@ function bumpPatch(version?: string): string {
 
 function unpackPackage(bytes: Uint8Array): Unpacked | null {
   try {
-    const raw = unzipSync(bytes);
+    const raw = unpack(bytes);
     const files = Object.fromEntries(
       Object.entries(raw).filter(([path]) => !path.endsWith("/")),
     );

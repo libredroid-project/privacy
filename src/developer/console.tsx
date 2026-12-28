@@ -11,6 +11,7 @@ import {
   Loader2,
   LogOut,
   Moon,
+  Palette,
   PackageOpen,
   Plus,
   Puzzle,
@@ -62,7 +63,7 @@ import type { MyExtension } from "@/store/types";
 import { safeImageUrl } from "@/lib/security";
 import { cn } from "@/lib/utils";
 
-type View = "overview" | "extensions" | "releases" | "analytics" | "support" | "account";
+type View = "studio" | "overview" | "extensions" | "releases" | "analytics" | "support" | "account";
 type WorkspaceTab = "listing" | "releases" | "code";
 
 interface ConsoleRoute {
@@ -72,7 +73,7 @@ interface ConsoleRoute {
   release: boolean;
 }
 
-const SIMPLE_VIEWS: View[] = ["releases", "analytics", "support", "account"];
+const SIMPLE_VIEWS: View[] = ["studio", "releases", "analytics", "support", "account"];
 
 function parseRoute(pathname: string): ConsoleRoute {
   const parts = pathname.replace(/\/+$/, "").split("/").filter(Boolean);
@@ -120,8 +121,11 @@ const CodeEditor = lazy(() =>
   import("@/developer/editor").then((module) => ({ default: module.CodeEditor })),
 );
 
+const Studio = lazy(() => import("@/developer/studio"));
+
 const NAV: { id: View; label: string; icon: typeof Puzzle }[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
+  { id: "studio", label: "Extension studio", icon: Palette },
   { id: "extensions", label: "Extensions", icon: Puzzle },
   { id: "releases", label: "Releases", icon: Rocket },
   { id: "analytics", label: "Analytics", icon: BarChart3 },
@@ -707,6 +711,7 @@ export function DeveloperConsole({
   onReloadMe: () => void;
 }) {
   const [route, setRoute] = useState<ConsoleRoute>(() => parseRoute(window.location.pathname));
+  const [draft,setDraft] = useState<import("@/lib/studio").Draft>();
   const [submitOpen, setSubmitOpen] = useState(() => {
     const params = new URLSearchParams(window.location.search);
     return params.get("new") === "1" || params.get("submit") === "1";
@@ -908,6 +913,10 @@ export function DeveloperConsole({
                     </a>
                   }
                 />
+              ) : route.view === "studio" ? (
+                <Suspense fallback={<Loader2 className="size-5 animate-spin"/>}>
+                  <Studio extensions={extensions} submit={project=>{setDraft(project);setSubmitOpen(true);}}/>
+                </Suspense>
               ) : route.view === "overview" ? (
                 <DeveloperOverview
                   me={me}
@@ -958,8 +967,10 @@ export function DeveloperConsole({
       </SidebarProvider>
 
       <SubmitDialog
+        key={draft ? "studio" : "manual"}
+        draft={draft}
         open={submitOpen}
-        onOpenChange={setSubmitOpen}
+        onOpenChange={open=>{setSubmitOpen(open);if(!open)setDraft(undefined);}}
         mineItems={mineItems}
         onSubmitted={onReload}
       />

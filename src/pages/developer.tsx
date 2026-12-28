@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { Toaster } from "@/components/ui/sonner";
 import { OverloadDialog } from "@/components/overload-dialog";
@@ -7,6 +7,8 @@ import { api, setRateLimitHandler } from "@/lib/api";
 import { useSession } from "@/store/use-session";
 import type { DevExtension, DeveloperMe } from "@/developer/types";
 import { DeveloperConsole } from "@/developer/console";
+
+const Studio = lazy(() => import("@/developer/studio"));
 
 export function DeveloperPage() {
   const { session, ready, signOut } = useSession();
@@ -70,6 +72,15 @@ export function DeveloperPage() {
     );
   }
 
+  if (!session && window.location.pathname.replace(/\/+$/, "") === "/developer/studio") {
+    return <main className="mx-auto max-w-5xl px-4 py-8 text-foreground sm:px-8">
+      <nav className="mb-9 flex items-center justify-between gap-4 text-sm">
+        <a href="/" className="flex items-center gap-2 font-semibold"><img alt="" className="size-6" src="/assets/logo.png"/>KodaHosting</a>
+        <a href="/developer" className="koda-btn-pill px-4 py-2">Developer sign in</a>
+      </nav>
+      <Suspense fallback={<Loader2 className="size-5 animate-spin"/>}><Studio/></Suspense>
+    </main>;
+  }
   if (!session) {
     return (
       <>
