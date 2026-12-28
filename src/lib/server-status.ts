@@ -21,6 +21,7 @@ export interface ServerRow {
   kodadash_token?: string | null;
   base_domain?: string;
   is_guest?: boolean;
+  is_banned?: boolean;
   total_ram_mb?: number;
   free_ram_mb?: number;
   battery_level?: number | null;
@@ -47,9 +48,11 @@ export function watchServerStatus(refresh: () => void): () => void {
   };
   const timer = window.setInterval(visible, 15000);
   document.addEventListener("visibilitychange", visible);
+  window.addEventListener("online", visible);
   return () => {
     window.clearInterval(timer);
     document.removeEventListener("visibilitychange", visible);
+    window.removeEventListener("online", visible);
   };
 }
 
@@ -57,15 +60,13 @@ export function watchServerStatus(refresh: () => void): () => void {
  * server_version doubles as the status channel: "OFFLINE|<version>", "HIBERNATED",
  * "DELETED" and "CMD:<action>" all travel through the same field.
  */
-export function isOnline(version?: string | null, lastOnline?: string | null): boolean {
+export function isOnline(version?: string | null, lastOnline?: string | null, now = Date.now()): boolean {
   const raw = (version || "").trim();
   if (!raw) return false;
   // The host sends a per-server report every 10 s. The phone's app ping may
   // belong to another running server, and shared accounts don't receive it.
-  if (lastOnline !== undefined) {
-    const seen = Date.parse(lastOnline ?? "");
-    if (!Number.isFinite(seen) || Date.now() - seen >= 60_000) return false;
-  }
+  const seen = Date.parse(lastOnline ?? "");
+  if (!Number.isFinite(seen) || Math.abs(now - seen) >= 60_000) return false;
   return !(
     raw === "HIBERNATED" ||
     raw === "DELETED" ||
@@ -75,16 +76,16 @@ export function isOnline(version?: string | null, lastOnline?: string | null): b
 }
 
 export function versionLabel(version?: string | null): string {
-  const raw = (version || "").replace(/^OFFLINE\|/, "").split(" | ")[0].trim();
-  if (!raw || raw === "HIBERNATED" || raw === "DELETED" || raw.startsWith("CMD:")) return "Unknown";
+  const raw = (version || "").trim().replace(/^OFFLINE\|/, "").split(" | ")[0].trim();
+  if (!raw || raw === "OFFLINE" || raw === "HIBERNATED" || raw === "DELETED" || raw.startsWith("CMD:")) return "Unknown";
   return raw;
 }
 
-export function getStatusDetails(version?: string | null, lastOnline?: string | null): StatusDetails {
+export function getStatusDetails(version?: string | null, lastOnline?: string | null, now = Date.now()): StatusDetails {
   const raw = (version || "").trim();
   if (raw.startsWith("CMD:")) return { label: "Command pending", tone: "pending" };
   if (raw === "DELETED") return { label: "Deleted", tone: "offline" };
-  if (isOnline(raw, lastOnline)) return { label: "Online", tone: "online" };
+  if (isOnline(raw, lastOnline, now)) return { label: "Online", tone: "online" };
   if (raw === "HIBERNATED") return { label: "Hibernated", tone: "offline" };
   return { label: "Offline", tone: "offline" };
 }
@@ -94,14 +95,21 @@ export function isDatabase(row: ServerRow): boolean {
   return (row.host || "").startsWith("db_") || row.server_version === "CMD:INSTALL_DB";
 }
 
-export function kodadashUrl(row: ServerRow): string {
+/** Shared, validated origin for both owner credentials and MCP tokens. */
+export function kodaDashOrigin(row: ServerRow): string {
   const host = validateKodaSubdomain(row.host);
   const port = validateKodaPort(row.kodadash_port);
+  if (!host || !port || row.is_banned || isDatabase(row)
+      || row.server_version === "HIBERNATED" || row.server_version === "DELETED") return "";
+  const domain = row.base_domain || "kodanetwork.eu";
+  if (typeof domain !== "string" || validateKodaBaseDomain(domain) !== domain.trim().toLowerCase()) return "";
+  return `https://${host}.${domain.trim().toLowerCase()}`;
+}
+
+export function kodadashUrl(row: ServerRow): string {
+  const origin = kodaDashOrigin(row);
   const token = row.kodadash_token?.trim();
-  if (!host || !port || !token || isDatabase(row)) return "";
-  const baseDomain = validateKodaBaseDomain(row.base_domain);
-  const origin = `https://${host}.${baseDomain}`;
-  return `${origin}/?token=${encodeURIComponent(token)}`;
+  return origin && token ? `${origin}/?token=${encodeURIComponent(token)}` : "";
 }
 
 /** The server can go online before the portable dashboard's first token report. */
@@ -114,8 +122,8 @@ export async function resolveKodaDashUrl(
   for (const delay of [0, 1000, 2000, 3000, 3000, 3000]) {
     if (delay) await wait(delay);
     const rows = await refresh();
-    const row = rows.find((item) => item.host === selected.host && (!selected.id || item.id === selected.id));
-    if (!row || isDatabase(row) || !isOnline(row.server_version, row.last_online) || !validateKodaPort(row.kodadash_port)) {
+    const row = rows.find((item) => selected.id ? item.id === selected.id : item.host === selected.host);
+    if (!row || !kodaDashOrigin(row) || !isOnline(row.server_version, row.last_online)) {
       throw new Error("KodaDash is no longer available for this server. Refresh the server list.");
     }
     const url = kodadashUrl(row);
@@ -134,7 +142,7 @@ export interface AppStateDetails {
 export function appStateDetails(state?: string, lastPing?: string): AppStateDetails | null {
   if (!state || !lastPing) return null;
   const age = (Date.now() - new Date(lastPing).getTime()) / 1000;
-  if (!Number.isFinite(age) || age > 35) {
+  if (!Number.isFinite(age) || Math.abs(age) > 35) {
     return { badge: "OFFLINE", tone: "offline", description: "Not connected" };
   }
   if (state === "FOREGROUND") {
@@ -152,6 +160,22 @@ export function appStateDetails(state?: string, lastPing?: string): AppStateDeta
     };
   }
   return { badge: state, tone: "offline", description: "Not connected" };
+}
+
+/** Use the same most recently reporting phone for the badge and device details. */
+export function hostDevice(rows: ServerRow[]): ServerRow | undefined {
+  let selected: ServerRow | undefined;
+  let latest = -Infinity;
+  for (const row of rows) {
+    if (row.is_guest || !(row.app_state || row.device_model || row.total_ram_mb)) continue;
+    const seen = Date.parse(row.app_last_ping ?? "");
+    if (seen - Date.now() > 35_000) continue;
+    if (!selected || seen > latest) {
+      selected = row;
+      latest = Number.isFinite(seen) ? seen : -Infinity;
+    }
+  }
+  return selected;
 }
 
 const DEVICE_NAMES: Record<string, string> = {

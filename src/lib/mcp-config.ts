@@ -1,9 +1,4 @@
-import { isDatabase, type ServerRow } from "./server-status.ts";
-import {
-  validateKodaBaseDomain,
-  validateKodaPort,
-  validateKodaSubdomain,
-} from "./security.ts";
+import { kodaDashOrigin, type ServerRow } from "./server-status.ts";
 
 export type McpClientId =
   | "claude-code"
@@ -94,7 +89,7 @@ export interface DetectedMcpPermissions {
 }
 
 export function hasKodaDash(row: ServerRow): boolean {
-  return !isDatabase(row) && !!validateKodaSubdomain(row.host) && !!validateKodaPort(row.kodadash_port);
+  return !!kodaDashOrigin(row);
 }
 
 export function mcpServerSlug(host: string): string {
@@ -107,11 +102,21 @@ export function mcpServerSlug(host: string): string {
 }
 
 export function mcpEndpointUrl(row: ServerRow): string {
-  const host = validateKodaSubdomain(row.host);
-  const port = validateKodaPort(row.kodadash_port);
-  if (!host || !port || isDatabase(row)) return "";
-  const baseDomain = validateKodaBaseDomain(row.base_domain);
-  return `https://${host}.${baseDomain}/mcp`;
+  const origin = kodaDashOrigin(row);
+  return origin ? `${origin}/mcp` : "";
+}
+
+export function mcpSetupPath(row: ServerRow) {
+  const params = new URLSearchParams({ server: row.host });
+  if (row.id) params.set("serverId", row.id);
+  return `/mcp?${params}`;
+}
+
+/** Keep the same world selected across renames. Never fall back from an explicit link. */
+export function selectMcpServer(rows: ServerRow[], selection: { id?: string; host?: string }) {
+  if (selection.id) return rows.find((row) => row.id === selection.id) ?? null;
+  if (selection.host) return rows.find((row) => row.host.toLowerCase() === selection.host) ?? null;
+  return rows[0] ?? null;
 }
 
 /**

@@ -9,14 +9,17 @@ export function useSession() {
 
   useEffect(() => {
     let cancelled = false;
+    let receivedAuthEvent = false;
     supabase.auth.getSession().then(({ data }) => {
-      if (cancelled) return;
+      if (cancelled || receivedAuthEvent) return;
       setSession(data.session);
       setReady(true);
     });
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, next) => {
+      if (cancelled) return;
+      receivedAuthEvent = true;
       setSession(next);
       setReady(true);
     });

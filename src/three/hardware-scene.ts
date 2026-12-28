@@ -1,3 +1,4 @@
+import { runScene } from "./scene-loop";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -1736,59 +1737,16 @@ export function mountHardwareScene(params: HardwareSceneParams): HardwareSceneCo
   });
   resizeObserver.observe(container);
 
-  let isVisible = true;
-  const intersectionObserver = new IntersectionObserver(
-    (entries) => {
-      isVisible = entries[0]?.isIntersecting ?? true;
-    },
-    { rootMargin: "140px" },
-  );
-  intersectionObserver.observe(container);
-
   if (!isSoftwareGl) {
     renderer.compile(scene, camera);
   }
 
   let disposed = false;
-  let frameId = 0;
-  let lastTime = performance.now();
+  let firstFrame = true;
   let elapsed = 0;
 
-  function afterDraw(cb: () => void) {
-    if (disposed) return;
-    const gl = renderer.getContext() as WebGL2RenderingContext;
-    if (typeof gl.fenceSync === "function") {
-      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-      gl.flush();
-      const poll = () => {
-        if (disposed) {
-          if (sync) gl.deleteSync(sync);
-          return;
-        }
-        const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
-        if (state === gl.UNSIGNALED) {
-          frameId = window.setTimeout(poll, 6);
-        } else {
-          if (sync) gl.deleteSync(sync);
-          frameId = window.setTimeout(cb, 85);
-        }
-      };
-      frameId = window.setTimeout(poll, 6);
-    } else {
-      frameId = window.setTimeout(cb, 95);
-    }
-  }
-
-  function step(now: number) {
-    if (disposed) return;
-    const dt = Math.min((now - lastTime) / 1000, 0.18);
-    lastTime = now;
-
-    if (!isVisible) {
-      frameId = window.setTimeout(() => step(performance.now()), 220);
-      return;
-    }
-
+  const stopScene = runScene(container, (delta) => {
+    const dt = Math.min(delta, 0.18);
     if (!reducedMotion) elapsed += dt;
 
     const pose = solveStagePose(currentView, isCompact);
@@ -1893,16 +1851,11 @@ export function mountHardwareScene(params: HardwareSceneParams): HardwareSceneCo
     controls.update();
 
     renderer.render(scene, camera);
-
-    if (isSoftwareGl) {
-      afterDraw(() => step(performance.now()));
-    } else {
-      frameId = window.requestAnimationFrame(step);
+    if (firstFrame) {
+      firstFrame = false;
+      onReady?.();
     }
-  }
-
-  step(performance.now());
-  onReady?.();
+  }, isSoftwareGl ? { gl: renderer.getContext() as WebGL2RenderingContext, delay: 85 } : null);
 
   return {
     setView(view: StageViewId) {
@@ -1917,10 +1870,8 @@ export function mountHardwareScene(params: HardwareSceneParams): HardwareSceneCo
     },
     dispose() {
       disposed = true;
-      window.cancelAnimationFrame(frameId);
-      window.clearTimeout(frameId);
+      stopScene();
       resizeObserver.disconnect();
-      intersectionObserver.disconnect();
       window.removeEventListener("pointermove", onPointerMove);
       controls.removeEventListener("start", onControlsStart);
       controls.removeEventListener("end", onControlsEnd);

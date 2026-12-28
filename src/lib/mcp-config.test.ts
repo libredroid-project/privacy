@@ -6,6 +6,8 @@ import {
   hasKodaDash,
   mcpEndpointUrl,
   mcpServerSlug,
+  mcpSetupPath,
+  selectMcpServer,
 } from "./mcp-config.ts";
 
 test("hasKodaDash filters out databases and servers without kodadash_port", () => {
@@ -114,4 +116,32 @@ test("buildMcpClientConfig produces valid client-specific payloads with filled t
   });
   assert.match(codex, /\[mcp_servers\.kodahosting_halloween\]/);
   assert.match(codex, /bearer_token_env_var = "KODA_MCP_TOKEN"/);
+});
+
+test("suspended servers have no MCP link or setup option", () => {
+  const row = { host: "demo", kodadash_port: 50001, is_banned: true };
+  assert.equal(hasKodaDash(row), false);
+  assert.equal(mcpEndpointUrl(row), "");
+});
+
+test("an MCP selection follows the same world after a join address change", () => {
+  const selected = { id: "original-id", host: "old", kodadash_port: 50001 };
+  const moved = { ...selected, host: "new--server", base_domain: "kodaserv.eu" };
+  const reused = { ...selected, id: "other-id", kodadash_port: 50002 };
+  assert.equal(selectMcpServer([reused, moved], selected), moved);
+  assert.equal(selectMcpServer([reused], selected), null);
+  assert.equal(selectMcpServer([moved], {host: "old"}), null);
+  assert.equal(selectMcpServer([moved], {}), moved);
+  assert.equal(selectMcpServer([moved], {host: moved.host}), moved);
+  assert.equal(mcpEndpointUrl(moved), "https://new--server.kodaserv.eu/mcp");
+  assert.equal(mcpSetupPath(moved), "/mcp?server=new--server&serverId=original-id");
+});
+
+test("MCP does not guess an endpoint for an invalid domain or a released world", () => {
+  const live = {host: "demo", kodadash_port: 50001};
+  for (const row of [{...live, base_domain:"third-party.invalid"}, {...live, server_version:"HIBERNATED"},
+        {...live, server_version:"DELETED"}]) {
+    assert.equal(hasKodaDash(row), false);
+    assert.equal(mcpEndpointUrl(row), "");
+  }
 });

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronRight, Layers, RotateCcw } from "lucide-react";
 import { AnimatedSwitch } from "@/components/animated-switch";
-import { mountHardwareScene, type HardwareSceneController } from "@/three/hardware-scene";
+import { deferScene } from "@/three/scene-loop";
+import type { HardwareSceneController } from "@/three/hardware-scene";
 import { getEngineSpec, type EngineId, type StageViewId } from "@/three/choreography";
 import { cn } from "@/lib/utils";
 
@@ -27,7 +28,7 @@ const VIEW_KEYS: { id: StageViewId; label: string; caption: string }[] = [
   {
     id: "files",
     label: "Files",
-    caption: "Direct access to ~/servers// to edit server.properties and manage mods.",
+    caption: "Edit server.properties and manage mods from the Files tab.",
   },
   {
     id: "rear",
@@ -51,43 +52,38 @@ export function Koda3DStage({ activeEngine, activeView, onViewChange }: Props) {
   const controllerRef = useRef<HardwareSceneController | null>(null);
   const [webglFallback, setWebglFallback] = useState(false);
 
+  const [ready, setReady] = useState(false);
+  const latest = useRef({ activeEngine, activeView });
   useEffect(() => {
-    const host = mountRef.current;
-    if (!host) return;
-
-    const reducedMotion =
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-    let ctrl: HardwareSceneController | null = null;
-    try {
-      ctrl = mountHardwareScene({
-        container: host,
-        initialEngine: activeEngine,
-        initialView: activeView,
-        reducedMotion,
-        onContextLost: () => setWebglFallback(true),
-      });
-      controllerRef.current = ctrl;
-    } catch {
-      setWebglFallback(true);
-      return;
-    }
-
-    return () => {
-      ctrl?.dispose();
-      controllerRef.current = null;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => {
+    latest.current.activeEngine = activeEngine;
     controllerRef.current?.setEngine(activeEngine);
   }, [activeEngine]);
-
   useEffect(() => {
+    latest.current.activeView = activeView;
     controllerRef.current?.setView(activeView);
   }, [activeView]);
+
+  useEffect(() => {
+    const host = mountRef.current;
+    if (!host || webglFallback) return;
+    const fallback = () => setWebglFallback(true);
+    const stop = deferScene(host, () => import("@/three/hardware-scene"), ({ mountHardwareScene }) => {
+      const scene = mountHardwareScene({
+        container: host,
+        initialEngine: latest.current.activeEngine,
+        initialView: latest.current.activeView,
+        reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+        onContextLost: fallback,
+        onReady: () => setReady(true),
+      });
+      controllerRef.current = scene;
+      return scene;
+    }, fallback);
+    return () => {
+      controllerRef.current = null;
+      stop();
+    };
+  }, [webglFallback]);
 
   const currentMeta = VIEW_KEYS.find((v) => v.id === activeView) ?? VIEW_KEYS[0];
   const engineSpec = getEngineSpec(activeEngine);
@@ -158,7 +154,7 @@ export function Koda3DStage({ activeEngine, activeView, onViewChange }: Props) {
         {/* Right column: Interactive 3D phone showing the real Android app */}
         <div className="relative flex min-w-0 flex-col items-center lg:col-span-6">
           <div className="relative flex h-[455px] w-full max-w-[540px] items-center justify-center sm:h-[530px]">
-            {webglFallback ? (
+            {!ready || webglFallback ? (
               <img
                 src={
                   activeView === "console"
@@ -167,13 +163,16 @@ export function Koda3DStage({ activeEngine, activeView, onViewChange }: Props) {
                       ? "/assets/app/files.webp"
                       : "/assets/app/dashboard.webp"
                 }
-                alt="KodaHosting real Android app interface"
-                className="max-h-[455px] w-auto rounded-[2rem] shadow-2xl"
+                alt={`KodaHosting Android app · ${currentMeta.label}`}
+                fetchPriority="high"
+                className="pointer-events-none absolute max-h-[92%] max-w-full rounded-[2rem] shadow-2xl"
               />
-            ) : (
+            ) : null}
+            {!webglFallback && (
               <div
                 ref={mountRef}
                 data-testid="koda-3d-canvas"
+                aria-busy={!ready}
                 aria-label="Interactive 3D KodaHosting Android smartphone showing the real app interface. Drag to rotate."
                 className={cn(
                   "h-full w-full cursor-grab touch-pan-y select-none active:cursor-grabbing",
@@ -190,7 +189,7 @@ export function Koda3DStage({ activeEngine, activeView, onViewChange }: Props) {
                 ariaLabel="3D phone screen and hardware cutaway views"
                 value={activeView}
                 onChange={onViewChange}
-                options={VIEW_KEYS.map((item) => ({
+                options={VIEW_KEYS.filter((item) => !webglFallback || ["dashboard", "console", "files"].includes(item.id)).map((item) => ({
                   id: item.id,
                   label: item.label,
                   icon:
@@ -202,6 +201,7 @@ export function Koda3DStage({ activeEngine, activeView, onViewChange }: Props) {
 
               <button
                 type="button"
+                disabled={!ready || webglFallback}
                 onClick={() => controllerRef.current?.resetCamera()}
                 aria-label="Reset 3D camera angle"
                 title="Reset angle"
@@ -212,12 +212,12 @@ export function Koda3DStage({ activeEngine, activeView, onViewChange }: Props) {
             </div>
 
             <p className="max-w-md text-center text-[12px] text-zinc-500">
-              {activeView === "cutaway"
+              {webglFallback ? "Preview the Android dashboard, console and files." : activeView === "cutaway"
                 ? `Active SoC: ${engineSpec.socLabel} · Drag phone to inspect 360°`
                 : currentMeta.caption}
             </p>
             <p className="max-w-md text-center font-mono text-[11px] text-zinc-600">
-              This animation was created by Gemini 4 Neon, because I&apos;m to dumb.
+              3D animation by Gemini 4 Neon
             </p>
           </div>
         </div>

@@ -220,7 +220,7 @@ export function StorePage() {
       : "Nothing here yet. The first extensions will appear after review.";
 
   const statusLine = status
-    ? `API online · ${status.servers?.total ?? 0} servers · ${status.servers?.players_online ?? 0} players · ${plural(status.extensions?.published ?? 0, "extension")}`
+    ? `API online · ${status.servers?.online ?? status.servers?.total ?? 0} servers${status.servers?.online == null ? "" : " online"} · ${status.servers?.players_online ?? 0} players · ${plural(status.extensions?.published ?? 0, "extension")}`
     : statusError
       ? "API status unavailable"
       : null;

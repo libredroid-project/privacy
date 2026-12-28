@@ -1,3 +1,4 @@
+import { runScene } from "./scene-loop";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
@@ -222,7 +223,6 @@ export function mountResendCubeScene(params: ResendCubeParams): ResendCubeContro
   controls.enableDamping = !isSoftwareGl;
   controls.dampingFactor = 0.06;
 
-  let isVisible = true;
   let userDragging = false;
   let hoverBoost = 0;
   let pulseEnergy = 0;
@@ -270,59 +270,15 @@ export function mountResendCubeScene(params: ResendCubeParams): ResendCubeContro
   });
   resizeObserver.observe(container);
 
-  const intersectionObserver = new IntersectionObserver(
-    (entries) => {
-      isVisible = entries[0]?.isIntersecting ?? true;
-    },
-    { rootMargin: "120px" },
-  );
-  intersectionObserver.observe(container);
-
   if (!isSoftwareGl) {
     renderer.compile(scene, camera);
   }
 
-  let disposed = false;
-  let frameId = 0;
-  let lastTime = performance.now();
-  let elapsed = 0;
   let smoothHover = 0;
+  let elapsed = 0;
 
-  function afterDraw(cb: () => void) {
-    if (disposed) return;
-    const gl = renderer.getContext() as WebGL2RenderingContext;
-    if (typeof gl.fenceSync === "function") {
-      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-      gl.flush();
-      const poll = () => {
-        if (disposed) {
-          if (sync) gl.deleteSync(sync);
-          return;
-        }
-        const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
-        if (state === gl.UNSIGNALED) {
-          frameId = window.setTimeout(poll, 8);
-        } else {
-          if (sync) gl.deleteSync(sync);
-          frameId = window.setTimeout(cb, 110);
-        }
-      };
-      frameId = window.setTimeout(poll, 8);
-    } else {
-      frameId = window.setTimeout(cb, 120);
-    }
-  }
-
-  function step(now: number) {
-    if (disposed) return;
-    const dt = Math.min((now - lastTime) / 1000, 0.08);
-    lastTime = now;
-
-    if (!isVisible) {
-      frameId = window.setTimeout(() => step(performance.now()), 220);
-      return;
-    }
-
+  const stopScene = runScene(container, (delta) => {
+    const dt = Math.min(delta, 0.08);
     if (!reducedMotion) {
       elapsed += dt;
     }
@@ -372,26 +328,15 @@ export function mountResendCubeScene(params: ResendCubeParams): ResendCubeContro
 
     controls.update();
     renderer.render(scene, camera);
-
-    if (isSoftwareGl) {
-      afterDraw(() => step(performance.now()));
-    } else {
-      frameId = window.requestAnimationFrame(step);
-    }
-  }
-
-  step(performance.now());
+  }, isSoftwareGl ? { gl: renderer.getContext() as WebGL2RenderingContext, delay: 110 } : null);
 
   return {
     pulseAccent() {
       pulseEnergy = 1;
     },
     dispose() {
-      disposed = true;
-      window.cancelAnimationFrame(frameId);
-      window.clearTimeout(frameId);
+      stopScene();
       resizeObserver.disconnect();
-      intersectionObserver.disconnect();
       window.removeEventListener("pointermove", onPointerMove);
       renderer.domElement.removeEventListener("webglcontextlost", handleContextLost);
       controls.dispose();

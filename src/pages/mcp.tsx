@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -34,14 +34,18 @@ import {
   MCP_CLIENTS,
   mcpEndpointUrl,
   mcpServerSlug,
+  mcpSetupPath,
+  selectMcpServer,
   type DetectedMcpPermissions,
   type McpClientId,
 } from "@/lib/mcp-config";
-import { getStatusDetails, isDatabase, versionLabel, watchServerStatus, type ServerRow } from "@/lib/server-status";
-import { supabase } from "@/lib/supabase";
-import { LoginDialog } from "@/store/login-dialog";
+import { getStatusDetails, isDatabase, versionLabel } from "@/lib/server-status";
+import { useServerList } from "@/store/use-server-list";
+import { SectionLoader } from "@/components/section-loader";
 import { useSession } from "@/store/use-session";
 import { cn } from "@/lib/utils";
+
+const LoginDialog = lazy(() => import("@/store/login-dialog").then(m => ({ default: m.LoginDialog })));
 
 type ProbeState =
   | { status: "idle" }
@@ -130,21 +134,22 @@ function AppSetupSteps() {
 }
 
 export function McpPage() {
-  const { session, ready, signOut } = useSession();
+  const auth = useSession();
+  return <McpSetup key={auth.session?.user.id ?? "guest"} {...auth} />;
+}
+
+function McpSetup({ session, ready, signOut }: ReturnType<typeof useSession>) {
   const userId = session?.user.id || "";
-  const requestedHost = useMemo(
-    () => (new URLSearchParams(window.location.search).get("server") || "").trim().toLowerCase(),
-    [],
-  );
+  const [selection, setSelection] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    return { id: params.get("serverId")?.trim(), host: params.get("server")?.trim().toLowerCase() };
+  });
 
   const [loginOpen, setLoginOpen] = useState(false);
-  const [servers, setServers] = useState<ServerRow[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const { servers, loading, error, fetchServers } = useServerList(userId, "mcp");
 
-  const [selectedHost, setSelectedHost] = useState<string>("");
   const [client, setClient] = useState<McpClientId>("claude-code");
-  const [mcpToken, setMcpToken] = useState("");
+  const [credential, setCredential] = useState({ scope: "", token: "" });
   const [showToken, setShowToken] = useState(false);
   const [useEnvVar, setUseEnvVar] = useState(false);
   const [probe, setProbe] = useState<ProbeState>({ status: "idle" });
@@ -158,62 +163,45 @@ export function McpPage() {
     return () => setRateLimitHandler(null);
   }, []);
 
-  const fetchServers = useCallback(async (background = false) => {
-    if (!userId) return;
-    if (!background) setLoading(true);
-    const { data, error: rpcError } = await supabase.rpc("rpc_get_servers_for_auth")
-      .select("id,host,base_domain,server_version,last_online,kodadash_port");
-    if (rpcError) {
-      if (background) return;
-      setError(rpcError.message);
-      setLoading(false);
-      return;
-    }
-    const rows = (data || []) as ServerRow[];
-    setError("");
-    setServers(rows);
-    setLoading(false);
-  }, [userId]);
-
-  useEffect(() => {
-    if (!userId) {
-      setServers([]);
-      setSelectedHost("");
-      setProbe({ status: "idle" });
-      return;
-    }
-    void fetchServers();
-    return watchServerStatus(() => void fetchServers(true));
-  }, [userId, fetchServers]);
-
   const mcpServers = useMemo(() => servers.filter(hasKodaDash), [servers]);
   const mcServers = useMemo(() => servers.filter((row) => !isDatabase(row)), [servers]);
 
+  const requested = selection.id || selection.host ? selectMcpServer(mcServers, selection) : null;
+  const sleeping = requested?.server_version === "HIBERNATED" ||
+    (!requested && mcServers.length > 0 && mcServers.every(row => row.server_version === "HIBERNATED"));
+  const selectedServer = error ? null : selectMcpServer(mcpServers, selection);
+  const endpointUrl = selectedServer ? mcpEndpointUrl(selectedServer) : "";
+  const scope = selectedServer ? `${selectedServer.id || ""}|${endpointUrl}` : "";
+  const mcpToken = credential.scope === scope ? credential.token : "";
+
   useEffect(() => {
-    if (mcpServers.length === 0) {
-      setSelectedHost("");
-      return;
+    if (!selectedServer) return;
+    if (selection.id !== selectedServer.id || selection.host !== selectedServer.host) {
+      setSelection({ id: selectedServer.id, host: selectedServer.host });
     }
-    setSelectedHost((current) => {
-      if (current && mcpServers.some((row) => row.host === current)) return current;
-      const fromQuery = requestedHost
-        ? mcpServers.find((row) => row.host.toLowerCase() === requestedHost)
-        : undefined;
-      return fromQuery?.host || mcpServers[0].host;
-    });
-  }, [mcpServers, requestedHost]);
+    const path = mcpSetupPath(selectedServer);
+    if (window.location.pathname + window.location.search !== path) {
+      window.history.replaceState(window.history.state, "", path + window.location.hash);
+    }
+  }, [selectedServer, selection]);
 
-  const selectedServer = useMemo(
-    () => mcpServers.find((row) => row.host === selectedHost) || null,
-    [mcpServers, selectedHost],
-  );
+  const probeRequest = useRef<AbortController | null>(null);
+  const copyTimer = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    setCredential((current) => current.scope === scope ? current : { scope, token: "" });
+    setShowToken(false);
+    setCopiedKey(null);
+    return () => window.clearTimeout(copyTimer.current);
+  }, [scope]);
 
-  // Reset probe when switching servers
   useEffect(() => {
     setProbe({ status: "idle" });
-  }, [selectedHost]);
+    return () => {
+      probeRequest.current?.abort();
+      probeRequest.current = null;
+    };
+  }, [scope, mcpToken]);
 
-  const endpointUrl = selectedServer ? mcpEndpointUrl(selectedServer) : "";
   const serverSlug = selectedServer ? mcpServerSlug(selectedServer.host) : "kodahosting-server";
   const clientMeta = MCP_CLIENTS.find((c) => c.id === client) || MCP_CLIENTS[0];
 
@@ -231,13 +219,15 @@ export function McpPage() {
   const curlCheck = useMemo(() => {
     if (!endpointUrl) return "";
     const tok = mcpToken.trim() || "<paste-mcp-token-from-app>";
+    const header = (useEnvVar ? '"Authorization: Bearer ${KODA_MCP_TOKEN}"'
+      : "'Authorization: Bearer " + tok.replaceAll("'", `'"'"'`) + "'");
     return [
       `curl -sS -X POST "${endpointUrl}" \\`,
-      `  -H "Authorization: Bearer ${tok}" \\`,
+      `  -H ${header} \\`,
       `  -H "Content-Type: application/json" \\`,
       `  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`,
     ].join("\n");
-  }, [endpointUrl, mcpToken]);
+  }, [endpointUrl, mcpToken, useEnvVar]);
 
   async function checkLivePermissions() {
     if (!endpointUrl) return;
@@ -246,9 +236,22 @@ export function McpPage() {
       toast.error("Paste the MCP token from the KodaHosting app first.");
       return;
     }
+    probeRequest.current?.abort();
+    const request = new AbortController();
+    probeRequest.current = request;
+    const timeout = window.setTimeout(() => {
+      if (probeRequest.current !== request) return;
+      request.abort();
+      setProbe({ status: "unreachable", message: "The server did not respond within 12 seconds. Try again." });
+    }, 12_000);
     setProbe({ status: "checking" });
     try {
       const response = await fetch(endpointUrl, {
+        signal: request.signal,
+        cache: "no-store",
+        redirect: "error",
+        referrerPolicy: "no-referrer",
+        credentials: "omit",
         method: "POST",
         headers: {
           Authorization: `Bearer ${tok}`,
@@ -261,11 +264,11 @@ export function McpPage() {
         }),
       });
 
+      if (request.signal.aborted) return;
       if (response.status === 401 || response.status === 403) {
         setProbe({
           status: "auth_error",
-          message:
-            "The server rejected this token (HTTP 401). Make sure you copied the dedicated MCP token from KodaDash -> AI access (MCP) and not the KodaDash web login token.",
+          message: `The server rejected this token (HTTP ${response.status}). Copy the dedicated MCP token from KodaDash → AI access (MCP).`,
         });
         return;
       }
@@ -292,6 +295,7 @@ export function McpPage() {
         error?: { message?: string };
       };
 
+      if (request.signal.aborted) return;
       if (payload.error) {
         setProbe({
           status: "unreachable",
@@ -300,7 +304,11 @@ export function McpPage() {
         return;
       }
 
-      const tools = (payload.result?.tools || [])
+      if (!Array.isArray(payload.result?.tools)) {
+        setProbe({ status: "unreachable", message: "The server did not return an MCP tool list." });
+        return;
+      }
+      const tools = payload.result.tools
         .map((t) => (typeof t?.name === "string" ? t.name : ""))
         .filter(Boolean);
 
@@ -311,11 +319,15 @@ export function McpPage() {
       });
       toast.success(`Verified ${tools.length} live MCP tools.`);
     } catch {
+      if (request.signal.aborted) return;
       setProbe({
         status: "unreachable",
         message:
           "Browser could not reach the MCP endpoint directly. Either the server is currently offline or its proxy does not allow cross-origin browser probes. You can still copy the config below or run the curl command from your terminal.",
       });
+    } finally {
+      window.clearTimeout(timeout);
+      if (probeRequest.current === request) probeRequest.current = null;
     }
   }
 
@@ -326,7 +338,8 @@ export function McpPage() {
     }
     setCopiedKey(key);
     toast.success(`${label} copied.`);
-    window.setTimeout(() => setCopiedKey((curr) => (curr === key ? null : curr)), 1800);
+    window.clearTimeout(copyTimer.current);
+    copyTimer.current = window.setTimeout(() => setCopiedKey((curr) => (curr === key ? null : curr)), 1800);
   }
 
   return (
@@ -446,10 +459,12 @@ export function McpPage() {
                   <div className="min-w-0 flex-1">
                     <p className="font-mono text-xs text-brand-ink">Set up in the Android app</p>
                     <h2 className="mt-1 font-display text-2xl font-medium tracking-[-0.025em] text-white">
-                      No server with KodaDash MCP found yet
+                      {sleeping ? "Wake the server to reconnect MCP" : "No server with KodaDash MCP found yet"}
                     </h2>
                     <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-400">
-                      {mcServers.length > 0
+                      {sleeping
+                        ? "Hibernation pauses KodaDash and MCP. On the hosting phone, open the server, choose Wake up, then Start. The new endpoint will appear here after the server reconnects."
+                        : mcServers.length > 0
                         ? `We found ${mcServers.length} Minecraft ${mcServers.length === 1 ? "server" : "servers"} on your account, but none have KodaDash enabled yet. Enable KodaDash and AI access (MCP) in the Android app.`
                         : "You do not have a Minecraft server with KodaDash enabled on this account yet. Create a Paper, Purpur, Folia, Forge, Fabric or NeoForge server in the KodaHosting Android app and turn on KodaDash + AI access (MCP)."}
                     </p>
@@ -493,16 +508,23 @@ export function McpPage() {
                   </span>
                 </div>
 
+                {!selectedServer ? (
+                  <p role="status" className="rounded-xl border border-amber-400/20 bg-amber-400/5 px-4 py-3 text-sm text-amber-200">
+                    {sleeping
+                      ? "This server is hibernated. Choose Wake up and then Start on the hosting phone, or select another server below."
+                      : "This server is unavailable. Choose a server below to continue."}
+                  </p>
+                ) : null}
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {mcpServers.map((row) => {
-                    const active = row.host === selectedHost;
+                    const active = row === selectedServer;
                     const status = getStatusDetails(row.server_version, row.last_online);
                     const url = mcpEndpointUrl(row);
                     return (
                       <button
                         key={row.id || row.host}
                         type="button"
-                        onClick={() => setSelectedHost(row.host)}
+                        onClick={() => setSelection({ id: row.id, host: row.host })}
                         aria-pressed={active}
                         className={cn(
                           "flex flex-col justify-between rounded-2xl p-4 text-left transition-colors duration-150",
@@ -585,16 +607,16 @@ export function McpPage() {
                   <div className="mt-6 grid gap-4 md:grid-cols-2">
                     <div>
                       <label className="block font-mono text-[11px] text-zinc-500 uppercase">
-                        MCP Endpoint URL (auto-filled)
+                        MCP endpoint URL
                       </label>
                       <div className="mt-1.5 flex items-center gap-2 rounded-xl bg-black/80 px-3.5 py-2.5 ring-1 ring-white/[0.08]">
-                        <code className="min-w-0 flex-1 truncate font-mono text-xs text-zinc-200">
+                        <code className="min-w-0 flex-1 break-all font-mono text-xs text-zinc-200">
                           {endpointUrl}
                         </code>
                         <button
                           type="button"
                           onClick={() => void handleCopy("endpoint", endpointUrl, "Endpoint URL")}
-                          className="shrink-0 text-zinc-400 transition-colors hover:text-white"
+                          className="inline-flex size-10 shrink-0 items-center justify-center rounded-full text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
                           aria-label="Copy MCP endpoint URL"
                         >
                           {copiedKey === "endpoint" ? (
@@ -604,6 +626,9 @@ export function McpPage() {
                           )}
                         </button>
                       </div>
+                      <p className="mt-2 text-xs leading-5 text-zinc-400">
+                        Changed your join address? Replace the old URL in your MCP client with this one.
+                      </p>
                     </div>
 
                     <div>
@@ -620,7 +645,7 @@ export function McpPage() {
                             id="koda-mcp-token"
                             type={showToken ? "text" : "password"}
                             value={mcpToken}
-                            onChange={(e) => setMcpToken(e.target.value)}
+                            onChange={(e) => setCredential({ scope, token: e.target.value })}
                             placeholder="Paste MCP token from Connection sheet"
                             autoComplete="off"
                             spellCheck={false}
@@ -861,7 +886,11 @@ export function McpPage() {
 
       <SiteFooter />
 
-      <LoginDialog open={loginOpen} onOpenChange={setLoginOpen} />
+      {loginOpen && (
+        <SectionLoader label="sign in" floating>
+          <LoginDialog open onOpenChange={setLoginOpen} />
+        </SectionLoader>
+      )}
       <OverloadDialog
         open={overload.open}
         seconds={overload.seconds}

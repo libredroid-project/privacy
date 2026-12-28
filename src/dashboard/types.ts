@@ -62,7 +62,7 @@ export interface TicketDetail {
 export interface PlatformStatus {
   ok?: boolean;
   api?: { version?: string };
-  servers?: { total?: number; players_online?: number };
+  servers?: { total?: number; online?: number; players_online?: number };
   extensions?: { published?: number };
   vps?: {
     stale?: boolean;

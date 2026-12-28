@@ -10,6 +10,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b",
+    "test": "node --test src/lib/*.test.ts src/three/*.test.ts",
     "lint": "tsc -b",
     "preview": "vite preview",
     "docs": "python3 tools/docsgen/build_json.py",

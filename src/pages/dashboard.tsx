@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { SectionLoader } from "@/components/section-loader";
+import { useServerList } from "@/store/use-server-list";
 import { useSession } from "@/store/use-session";
 import {
   Activity,
@@ -34,17 +36,18 @@ import { AnimatedSidebarNav, type AnimatedSidebarItem } from "@/components/anima
 import { OverloadDialog } from "@/components/overload-dialog";
 import { SiteFooter } from "@/components/site-footer";
 import { api, setRateLimitHandler } from "@/lib/api";
-import { avatarInitial, avatarUrl, appStateDetails, resolveKodaDashUrl, watchServerStatus, type AppStateDetails, type Me, type ServerRow } from "@/lib/server-status";
+import { avatarInitial, avatarUrl, appStateDetails, resolveKodaDashUrl, hostDevice, type AppStateDetails, type Me, type ServerRow } from "@/lib/server-status";
 import { supabase } from "@/lib/supabase";
-import { AccountView } from "@/dashboard/account-view";
 import { DatabasesView, ServersView, AppStatusCard } from "@/dashboard/servers-view";
-import { ExtensionsView } from "@/dashboard/extensions-view";
-import { LegalView } from "@/dashboard/legal-view";
-import { LicensesView } from "@/dashboard/licenses-view";
-import { LoginView } from "@/dashboard/login-view";
-import { StatusView } from "@/dashboard/status-view";
-import { TicketsView } from "@/dashboard/tickets-view";
 import type { DeviceRow, ExtensionItem, MyExtensionItem } from "@/dashboard/types";
+
+const AccountView = lazy(() => import("@/dashboard/account-view").then(m => ({ default: m.AccountView })));
+const ExtensionsView = lazy(() => import("@/dashboard/extensions-view").then(m => ({ default: m.ExtensionsView })));
+const LegalView = lazy(() => import("@/dashboard/legal-view").then(m => ({ default: m.LegalView })));
+const LicensesView = lazy(() => import("@/dashboard/licenses-view").then(m => ({ default: m.LicensesView })));
+const LoginView = lazy(() => import("@/dashboard/login-view").then(m => ({ default: m.LoginView })));
+const StatusView = lazy(() => import("@/dashboard/status-view").then(m => ({ default: m.StatusView })));
+const TicketsView = lazy(() => import("@/dashboard/tickets-view").then(m => ({ default: m.TicketsView })));
 
 type TabId =
   | "servers"
@@ -84,7 +87,8 @@ interface ShellProps {
   servers: ServerRow[];
   serversError: string;
   appStatus: AppStateDetails | null;
-  busyHost: string | null;
+  busyHosts: ReadonlySet<string>;
+  serversLoading: boolean;
   feedback: Record<string, Feedback>;
   sendCommand: (row: ServerRow, action: "start" | "restart" | "stop") => void;
   openKodaDash: (row: ServerRow) => void;
@@ -120,10 +124,18 @@ function DashboardShell(props: ShellProps) {
     inviteHandled.current = true;
     api(`/v1/invite/${encodeURIComponent(inviteToken)}/accept`, {
       method: "POST",
+      referrerPolicy: "no-referrer",
+      redirect: "error",
+      signal: AbortSignal.timeout(15000),
       headers: { "Content-Type": "application/json" },
       body: "{}",
     })
       .then(() => {
+        const url = new URL(window.location.href);
+        if (url.searchParams.get("invite")?.toLowerCase() === inviteToken) {
+          url.searchParams.delete("invite");
+          history.replaceState(history.state, "", url);
+        }
         setInviteBanner({
           tone: "ok",
           text: "Invite accepted. The shared server is in your list below.",
@@ -134,7 +146,9 @@ function DashboardShell(props: ShellProps) {
       .catch((err: Error) => {
         setInviteBanner({
           tone: "err",
-          text: `The invite could not be used (${err.message}).`,
+          text: err.message === "invite_invalid"
+            ? "This invite expired, was revoked, or has already been used. Ask the owner for a new link."
+            : "Could not confirm the invite. Reload to try again.",
         });
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -147,7 +161,8 @@ function DashboardShell(props: ShellProps) {
           <ServersView
             rows={props.servers}
             error={props.serversError}
-            busyHost={props.busyHost}
+            busyHosts={props.busyHosts}
+            loading={props.serversLoading}
             feedback={props.feedback}
             inviteBanner={inviteBanner}
             onCommand={props.sendCommand}
@@ -157,7 +172,7 @@ function DashboardShell(props: ShellProps) {
           />
         );
       case "databases":
-        return <DatabasesView rows={props.servers} />;
+        return <DatabasesView rows={props.servers} loading={props.serversLoading} error={props.serversError} onRetry={() => void props.fetchServers()} />;
       case "tickets":
         return <TicketsView />;
       case "extensions":
@@ -320,7 +335,7 @@ function DashboardShell(props: ShellProps) {
                 account automatically as soon as you create your own server in the KodaHosting app.
               </div>
             ) : null}
-            {renderTab()}
+            <SectionLoader label={tab}>{renderTab()}</SectionLoader>
           </div>
         </div>
 
@@ -332,12 +347,34 @@ function DashboardShell(props: ShellProps) {
 
 export function DashboardPage() {
   const { session, ready, signOut } = useSession();
-  const userId = session?.user.id || "";
+  if (!ready) {
+    return (
+      <div className="flex min-h-screen items-center justify-center gap-2 text-sm text-muted-foreground">
+        <Loader2 className="size-4 animate-spin" /> Loading the dashboard…
+      </div>
+    );
+  }
 
-  const [servers, setServers] = useState<ServerRow[]>([]);
-  const [serversError, setServersError] = useState("");
-  const [appStatus, setAppStatus] = useState<AppStateDetails | null>(null);
-  const [busyHost, setBusyHost] = useState<string | null>(null);
+  if (!session) {
+    return (
+      <>
+        <SectionLoader label="sign in"><LoginView /></SectionLoader>
+        <Toaster position="bottom-right" />
+      </>
+    );
+  }
+
+  return <AccountDashboard key={session.user.id} userId={session.user.id} signOut={signOut} />;
+}
+
+function AccountDashboard({ userId, signOut }: Pick<ShellProps, "userId" | "signOut">) {
+  const { servers, error: serversError, loading: serversLoading, fetchServers } = useServerList(userId, "dashboard");
+  const phone = hostDevice(servers);
+  const appStatus = phone && !serversError ? appStateDetails(phone.app_state, phone.app_last_ping) : null;
+  const [busyHosts, setBusyHosts] = useState<Set<string>>(new Set());
+  const pendingTabs = useRef(new Set<() => void>());
+  const refreshTimers = useRef(new Set<number>());
+  const pendingCommands = useRef(new Map<string, AbortController>());
   const [feedback, setFeedback] = useState<Record<string, Feedback>>({});
 
   const [me, setMe] = useState<Me | null>(null);
@@ -360,38 +397,26 @@ export function DashboardPage() {
     return () => setRateLimitHandler(null);
   }, []);
 
-  const fetchServers = useCallback(async () => {
-    const { data, error } = await supabase.rpc("rpc_get_servers_for_auth");
-    if (error) {
-      setServersError(error.message);
-      return;
-    }
-    setServersError("");
-    const rows = (data || []) as ServerRow[];
-    setServers(rows);
-    const appRow = rows.find((row) => row.app_state) || rows[0];
-    setAppStatus(appRow ? appStateDetails(appRow.app_state, appRow.app_last_ping) : null);
-  }, []);
-
-  const loadAccount = useCallback(async () => {
+  const accountRequest = useRef<AbortController | null>(null);
+  const loadAccount = useCallback(async (includeDevices = true) => {
+    accountRequest.current?.abort();
+    const request = new AbortController();
+    accountRequest.current = request;
+    const { signal } = request;
     setAccountLoading(true);
     setAccountError("");
     setDeviceError("");
-    try {
-      const account = await api<{ me: Me }>("/v1/me");
-      setMe(account.me);
-    } catch (err) {
-      setAccountError((err as Error).message);
+    const profile = api<{ me: Me }>("/v1/me", { signal })
+      .then(({ me }) => { if (!signal.aborted) setMe(me); })
+      .catch((err: Error) => { if (!signal.aborted) setAccountError(err.message); });
+    // The sidebar only needs the profile. Load the device list on the Account tab.
+    const devices = includeDevices && api<{ items?: DeviceRow[] }>("/v1/me/devices", { signal })
+      .then(({ items }) => { if (!signal.aborted) setDevices(items || []); })
+      .catch((err: Error) => { if (!signal.aborted) setDeviceError(err.message); });
+    await Promise.all([profile, devices]);
+    if (accountRequest.current === request) {
       setAccountLoading(false);
-      return;
-    }
-    try {
-      const deviceList = await api<{ items?: DeviceRow[] }>("/v1/me/devices");
-      setDevices(deviceList.items || []);
-    } catch (err) {
-      setDeviceError((err as Error).message);
-    } finally {
-      setAccountLoading(false);
+      accountRequest.current = null;
     }
   }, []);
 
@@ -413,53 +438,76 @@ export function DashboardPage() {
   }, []);
 
   useEffect(() => {
-    if (!userId) {
-      setServers([]);
-      setAppStatus(null);
-      setMe(null);
-      setDevices([]);
-      setAllExt([]);
-      setMineExt([]);
-      setDeviceError("");
-      return;
-    }
-    void fetchServers();
-    void loadAccount();
-    return watchServerStatus(fetchServers);
-  }, [userId, fetchServers, loadAccount]);
+    void loadAccount(false);
+    const tabs = pendingTabs.current;
+    const timers = refreshTimers.current;
+    const commands = pendingCommands.current;
+    return () => {
+      accountRequest.current?.abort();
+      accountRequest.current = null;
+      for (const close of tabs) close();
+      for (const timer of timers) window.clearTimeout(timer);
+      for (const command of commands.values()) command.abort();
+      commands.clear();
+      tabs.clear();
+      timers.clear();
+    };
+  }, [loadAccount]);
 
   function sendCommand(row: ServerRow, action: "start" | "restart" | "stop") {
-    setBusyHost(row.host);
+    const key = row.id || row.host;
+    if (pendingCommands.current.has(key) || row.is_banned || serversError) return;
+    const request = new AbortController();
+    pendingCommands.current.set(key, request);
+    const timeout = window.setTimeout(() => request.abort(), 12_000);
+    setBusyHosts((current) => new Set(current).add(key));
     setFeedback((current) => ({
       ...current,
-      [row.host]: { tone: "ok", text: `Sending ${action}…` },
+      [key]: { tone: "ok", text: `Sending ${action}…` },
     }));
     api(`/v1/me/servers/${encodeURIComponent(row.host)}/action`, {
       method: "POST",
+      signal: request.signal,
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action }),
+      body: JSON.stringify({ action, server_id: row.id }),
     })
       .then(() => {
+        if (pendingCommands.current.get(key) !== request) return;
         setFeedback((current) => ({
           ...current,
-          [row.host]: { tone: "ok", text: `${action} sent. The list refreshes in a moment.` },
+          [key]: { tone: "ok", text: `${action} sent. The list refreshes in a moment.` },
         }));
-        window.setTimeout(() => void fetchServers(), 3000);
+        const timer = window.setTimeout(() => {
+          refreshTimers.current.delete(timer);
+          void fetchServers();
+        }, 3000);
+        refreshTimers.current.add(timer);
       })
       .catch((err: Error) => {
-        setFeedback((current) => ({
-          ...current,
-          [row.host]: { tone: "err", text: err.message },
-        }));
+        if (pendingCommands.current.get(key) !== request) return;
+        const text = request.signal.aborted
+          ? "No confirmation received. Check the server status before retrying."
+          : err.message;
+        setFeedback((current) => ({ ...current, [key]: { tone: "err", text } }));
+        void fetchServers();
       })
-      .finally(() => setBusyHost(null));
+      .finally(() => {
+        window.clearTimeout(timeout);
+        if (pendingCommands.current.get(key) !== request) return;
+        pendingCommands.current.delete(key);
+        setBusyHosts((current) => {
+          const next = new Set(current);
+          next.delete(key);
+          return next;
+        });
+      });
   }
 
   async function openKodaDash(row: ServerRow) {
     // Reserve the tab during the click so the async account refresh isn't blocked.
     const tab = window.open("about:blank", "_blank");
     const showError = (text: string) =>
-      setFeedback((current) => ({ ...current, [row.host]: { tone: "err", text } }));
+      setFeedback((current) => ({ ...current, [row.id || row.host]: { tone: "err", text } }));
     if (!tab) {
       showError("Allow pop-ups to open KodaDash and try again.");
       return;
@@ -478,10 +526,15 @@ export function DashboardPage() {
       try { return !tab.closed && tab.document === pending; }
       catch { return false; } // The user navigated away.
     };
+    const close = () => { if (waiting()) tab.close(); };
+    pendingTabs.current.add(close);
     try {
       const url = await resolveKodaDashUrl(row, async () => {
         if (!waiting()) return [];
-        const { data, error } = await supabase.rpc("rpc_get_servers_for_auth").eq("host", row.host);
+        const lookup = supabase.rpc("rpc_get_servers_for_auth")
+          .select("id,host,base_domain,server_version,last_online,kodadash_port,kodadash_token,is_banned");
+        const query = row.id ? lookup.eq("id", row.id) : lookup.eq("host", row.host);
+        const { data, error } = await query.abortSignal(AbortSignal.timeout(12_000));
         if (error) throw new Error("Could not refresh KodaDash access. Sign in again and retry.");
         return (data || []) as ServerRow[];
       });
@@ -490,24 +543,9 @@ export function DashboardPage() {
       if (!waiting()) return;
       tab.close();
       showError(error instanceof Error ? error.message : "Could not open KodaDash. Try again.");
+    } finally {
+      pendingTabs.current.delete(close);
     }
-  }
-
-  if (!ready) {
-    return (
-      <div className="flex min-h-screen items-center justify-center gap-2 text-sm text-muted-foreground">
-        <Loader2 className="size-4 animate-spin" /> Loading the dashboard…
-      </div>
-    );
-  }
-
-  if (!session) {
-    return (
-      <>
-        <LoginView />
-        <Toaster position="bottom-right" />
-      </>
-    );
   }
 
   return (
@@ -525,7 +563,8 @@ export function DashboardPage() {
           servers={servers}
           serversError={serversError}
           appStatus={appStatus}
-          busyHost={busyHost}
+          busyHosts={busyHosts}
+          serversLoading={serversLoading}
           feedback={feedback}
           sendCommand={sendCommand}
           openKodaDash={openKodaDash}

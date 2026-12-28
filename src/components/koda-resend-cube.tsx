@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { mountResendCubeScene, type ResendCubeController } from "@/three/resend-cube-scene";
+import { deferScene } from "@/three/scene-loop";
+import type { ResendCubeController } from "@/three/resend-cube-scene";
 import { cn } from "@/lib/utils";
 
 interface Props {
@@ -14,30 +15,22 @@ export function KodaResendCube({ pulseKey, className }: Props) {
 
   useEffect(() => {
     const el = hostRef.current;
-    if (!el) return;
-
-    const reducedMotion =
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-    let ctrl: ResendCubeController | null = null;
-    try {
-      ctrl = mountResendCubeScene({
+    if (!el || fallback) return;
+    const onFallback = () => setFallback(true);
+    const stop = deferScene(el, () => import("@/three/resend-cube-scene"), ({ mountResendCubeScene }) => {
+      const scene = mountResendCubeScene({
         container: el,
-        reducedMotion,
-        onContextLost: () => setFallback(true),
+        reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+        onContextLost: onFallback,
       });
-      ctrlRef.current = ctrl;
-    } catch {
-      setFallback(true);
-      return;
-    }
-
+      ctrlRef.current = scene;
+      return scene;
+    }, onFallback);
     return () => {
-      ctrl?.dispose();
       ctrlRef.current = null;
+      stop();
     };
-  }, []);
+  }, [fallback]);
 
   useEffect(() => {
     if (pulseKey) {

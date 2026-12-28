@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getStatusDetails, kodadashUrl, resolveKodaDashUrl, type ServerRow } from "./server-status.ts";
+import { appStateDetails, getStatusDetails, hostDevice, kodadashUrl, versionLabel, resolveKodaDashUrl, type ServerRow } from "./server-status.ts";
 
 const forge: ServerRow = {
   id: "original",
   host: "forge",
   server_version: "1.12.2",
+  last_online: new Date().toISOString(),
   base_domain: "kodaserv.eu",
   kodadash_port: 31789,
   kodadash_token: null,
@@ -58,7 +59,7 @@ test("KodaDash reports a missing token after a bounded wait", async () => {
 test("a missed server heartbeat expires without masking pending commands or hibernation", () => {
   const old = new Date(Date.now() - 60_000).toISOString();
   const fresh = new Date(Date.now() - 10_000).toISOString();
-  for (const seen of [old, null, "broken"]) {
+  for (const seen of [old, null, undefined, "broken", new Date(Date.now() + 600_000).toISOString()]) {
     assert.equal(getStatusDetails("1.12.2 | Alex", seen).tone, "offline");
     assert.equal(getStatusDetails("CMD:START", seen).tone, "pending");
     assert.equal(getStatusDetails("HIBERNATED", seen).label, "Hibernated");
@@ -72,4 +73,44 @@ test("a recent app ping cannot keep a stale world or its KodaDash link online", 
   const stale = { ...forge, app_last_ping: new Date().toISOString(),
     last_online: new Date(Date.now() - 90_000).toISOString(), kodadash_token: "unused" };
   await assert.rejects(resolveKodaDashUrl(forge, async () => [stale]), /no longer available/);
+});
+
+test("KodaDash refuses missing heartbeats and suspended servers, even with a token", async () => {
+  const valid = { ...forge, kodadash_token: "unused" };
+  assert.equal(kodadashUrl({ ...valid, is_banned: true }), "");
+  for (const row of [{ ...valid, is_banned: true }, { ...valid, last_online: undefined }]) {
+    await assert.rejects(resolveKodaDashUrl(valid, async () => [row]), /no longer available/);
+  }
+  assert.equal(versionLabel(" OFFLINE|1.21.1 "), "1.21.1");
+  assert.equal(versionLabel("OFFLINE"), "Unknown");
+});
+
+test("host details follow the newest own phone and expire independently of world status", () => {
+  const old = { host: "old", app_state: "FOREGROUND", app_last_ping: new Date(Date.now() - 40_000).toISOString() };
+  const recent = { host: "fresh", app_state: "BACKGROUND", app_last_ping: new Date(Date.now() - 5_000).toISOString() };
+  const guest = { ...recent, host: "shared", is_guest: true, app_last_ping: new Date().toISOString() };
+  const skew = { ...recent, app_last_ping: new Date(Date.now() + 600_000).toISOString() };
+  assert.equal(hostDevice([skew, recent]), recent);
+  assert.equal(appStateDetails(skew.app_state, skew.app_last_ping)?.badge, "OFFLINE");
+  assert.equal(hostDevice([guest]), undefined);
+  assert.equal(hostDevice([{ ...old, app_last_ping: "invalid" }, old, guest, recent]), recent);
+  assert.equal(hostDevice([recent, old]), recent);
+  assert.equal(appStateDetails(old.app_state, old.app_last_ping)?.tone, "offline");
+  assert.equal(appStateDetails(recent.app_state, recent.app_last_ping)?.tone, "warn");
+});
+
+test("an in-flight dashboard open follows a rename only for the same server ID", async () => {
+  const old = { ...forge, id: "reused", kodadash_token: "wrong" };
+  const moved = { ...forge, host: "new--name", base_domain: "kodanetwork.eu", kodadash_token: "current" };
+  assert.equal(await resolveKodaDashUrl(forge, async () => [old, moved]),
+    "https://new--name.kodanetwork.eu/?token=current");
+  assert.equal(kodadashUrl({ ...moved, base_domain: "invalid.tld" }), "");
+});
+
+test("the browser and status API use the same millisecond expiry boundary", () => {
+  const now = Date.parse("2026-12-28T15:00:00.000Z");
+  const heartbeat = new Date(now - 60_000).toISOString();
+  assert.equal(getStatusDetails("1.21", heartbeat, now-1).tone, "online");
+  assert.equal(getStatusDetails("1.21", heartbeat, now).tone, "offline");
+  assert.equal(getStatusDetails("1.21", heartbeat, now+1).tone, "offline");
 });

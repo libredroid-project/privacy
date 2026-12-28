@@ -11,7 +11,7 @@ export const GOOGLE_CLIENT_ID =
   import.meta.env.VITE_GOOGLE_CLIENT_ID ||
   "558083145632-fbhjb8j1k4m8r14ui97shd9dnng0rlum.apps.googleusercontent.com";
 
-export const API_BASE = import.meta.env.VITE_API_BASE || "https://api.kodanetwork.eu";
+export { API_BASE } from "./public-api";
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: {

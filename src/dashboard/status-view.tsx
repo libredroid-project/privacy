@@ -72,6 +72,8 @@ export function StatusView() {
     let cancelled = false;
 
     async function load() {
+      setCommunityError("");
+      setCommunityLoading(true);
       try {
         const data = await publicApi<{ items?: CommunityServer[] }>("/v1/servers?limit=12");
         const items = data.items || [];
@@ -169,8 +171,8 @@ export function StatusView() {
         />
         <StatCard
           icon={Server}
-          label="Servers"
-          value={String(status.servers?.total ?? 0)}
+          label={status.servers?.online == null ? "Servers" : "Servers online"}
+          value={String(status.servers?.online ?? status.servers?.total ?? 0)}
           foot={`${status.servers?.players_online ?? 0} players online`}
         />
         <StatCard

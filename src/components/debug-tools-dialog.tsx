@@ -17,8 +17,7 @@ import {
 } from "@/components/ui/dialog";
 import { AnimatedSwitch } from "@/components/animated-switch";
 import { OverloadDialog } from "@/components/overload-dialog";
-import { ApiError, publicApi, triggerRateLimit } from "@/lib/api";
-import { API_BASE } from "@/lib/supabase";
+import { API_BASE, ApiError, publicApi, triggerRateLimit } from "@/lib/public-api";
 import {
   DEBUG_OPEN_EVENT,
   DEBUG_STATE_EVENT,

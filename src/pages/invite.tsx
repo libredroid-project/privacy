@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Check, Copy, Loader2 } from "lucide-react";
 import { ErrorState } from "@/components/error-state";
 import { OverloadDialog } from "@/components/overload-dialog";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
-import { publicApi, setRateLimitHandler } from "@/lib/api";
+import { publicApi, setRateLimitHandler } from "@/lib/public-api";
 import { copyText, formatDate } from "@/lib/format";
 
 interface InviteData {
@@ -42,7 +42,7 @@ function CopyButton({ value }: { value: string }) {
       type="button"
       onClick={copy}
       aria-label={`Copy ${value}`}
-      className="koda-btn-pill h-7 px-3 text-[11px] whitespace-nowrap"
+      className="koda-btn-pill h-11 px-3 text-xs whitespace-nowrap"
     >
       {copied ? (
         <Check className="size-3 text-emerald-400" />
@@ -72,6 +72,7 @@ export function InvitePage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [retryNonce, setRetryNonce] = useState(0);
+  const preview = useRef<{ token: string; nonce: number; request: Promise<InviteData> } | null>(null);
   const [overload, setOverload] = useState({ open: false, seconds: 30, nonce: 0 });
 
   useEffect(() => {
@@ -99,7 +100,17 @@ export function InvitePage() {
     let cancelled = false;
     setLoading(true);
     setError("");
-    publicApi<InviteData>(`/v1/invite/${encodeURIComponent(normalized)}`)
+    // A one-use join invite must survive React replaying the mount effect.
+    if (preview.current?.token !== normalized || preview.current.nonce !== retryNonce) {
+      preview.current = {
+        token: normalized,
+        nonce: retryNonce,
+        request: publicApi<InviteData>(`/v1/invite/${encodeURIComponent(normalized)}`, {
+          cache: "no-store", referrerPolicy: "no-referrer", redirect: "error", signal: AbortSignal.timeout(15000),
+        }),
+      };
+    }
+    preview.current.request
       .then((result) => {
         if (cancelled) return;
         if (!result?.ok) {
@@ -129,6 +140,8 @@ export function InvitePage() {
   }, [retryNonce]);
 
   const title = data ? (data.server.motd?.trim() || data.server.host) : "Server invite";
+  const sleeping = data?.server.status === "HIBERNATED";
+  const control = data?.invite.can_control === true;
   const players =
     data && data.live && typeof data.live.players === "number"
       ? data.live.players
@@ -158,7 +171,7 @@ export function InvitePage() {
               <ErrorState
                 code="INVITE INVALID"
                 title="This invite link is not valid"
-                description="Ask the server owner to generate a fresh invite link inside KodaHosting. Invites expire automatically and can be revoked at any time."
+                description="If the link has expired, been revoked or reached its limit, ask the owner for a new one."
                 detail={error}
                 onRetry={/^[a-f0-9]{18}$/.test(token) ? () => setRetryNonce((n) => n + 1) : undefined}
                 secondaryAction={
@@ -194,19 +207,18 @@ export function InvitePage() {
                 ) : null}
 
                 <p className="mt-5 text-sm leading-6 text-zinc-400">
-                  In Minecraft: <strong className="font-medium text-white">Play → Multiplayer → Add Server</strong>,
-                  paste the address and join. Bedrock players use the address and the port in the
-                  Servers tab.
+                  {sleeping ? "The owner needs to wake this world on the hosting phone and start it before anyone can join."
+                    : control ? "Accept the invite to manage this server and see its join address in your dashboard."
+                    : <>In Minecraft, choose <strong className="font-medium text-white">Play → Multiplayer → Add Server</strong> and paste the address. Bedrock players also need the port.</>}
                 </p>
 
                 <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs text-zinc-500 tabular">
                   {typeof data.invite.uses === "number" ? (
                     <span>
-                      Opened {data.invite.uses}
+                      {control ? "Guests added" : "Opens"} · {data.invite.uses}
                       {typeof data.invite.max_uses === "number" && data.invite.max_uses > 0
                         ? ` of ${data.invite.max_uses}`
-                        : ""}{" "}
-                      times
+                        : ""}
                     </span>
                   ) : null}
                   <span>
@@ -220,15 +232,14 @@ export function InvitePage() {
                   <div className="mt-7">
                     <a
                       href={`/dashboard?invite=${encodeURIComponent(token)}`}
-                      className="koda-btn-black h-10 px-5 text-sm"
+                      referrerPolicy="no-referrer"
+                      className="koda-btn-black h-12 px-5 text-sm"
                     >
                       Add to my dashboard
                     </a>
                     <p className="mt-2.5 max-w-md text-xs leading-5 text-zinc-500">
-                      This invite carries control rights: the server appears in your dashboard under
-                      Servers, with Start, Stop and Restart. You will be asked to sign in first — and
-                      you can create a control account right there. It exists only to control shared
-                      servers and becomes a full account automatically later.
+                      Sign in to accept. You can start, stop and restart the server from your
+                      dashboard. Viewing this page leaves the invite available.
                     </p>
                   </div>
                 ) : null}
@@ -239,7 +250,11 @@ export function InvitePage() {
                   Connection details
                 </div>
                 <div className="divide-y divide-white/[0.06]">
-                  <div className="flex items-center justify-between gap-3 px-5 py-4">
+                  {sleeping || control ? (
+                    <p className="px-5 py-4 text-sm leading-6 text-zinc-300">
+                      {sleeping ? "Join address paused during hibernation." : "Join details will appear under Servers after you accept."}
+                    </p>
+                  ) : <div className="flex items-center justify-between gap-3 px-5 py-4">
                     <span className="text-sm text-zinc-400">Java address</span>
                     <div className="flex min-w-0 items-center gap-2">
                       <span className="truncate font-mono text-[13px] text-white tabular">
@@ -247,8 +262,8 @@ export function InvitePage() {
                       </span>
                       {data.join.java ? <CopyButton value={data.join.java} /> : null}
                     </div>
-                  </div>
-                  {data.join.bedrock?.port ? (
+                  </div>}
+                  {!sleeping && !control && data.join.bedrock?.port ? (
                     <div className="flex items-center justify-between gap-3 px-5 py-4">
                       <span className="text-sm text-zinc-400">Bedrock port</span>
                       <div className="flex min-w-0 items-center gap-2">

@@ -43,7 +43,7 @@ export interface MyExtension {
 }
 
 export interface StoreStatus {
-  servers?: { total?: number; players_online?: number };
+  servers?: { total?: number; online?: number; players_online?: number };
   extensions?: { published?: number };
   maintenance?: { active?: boolean; reason?: string };
 }

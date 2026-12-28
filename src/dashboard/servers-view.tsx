@@ -1,5 +1,6 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
+  Archive,
   ArrowUpRight,
   Check,
   Copy,
@@ -16,7 +17,8 @@ import { ErrorState } from "@/components/error-state";
 import { Reveal } from "@/components/reveal";
 import { copyText, relativeTime } from "@/lib/format";
 import type { AppStateDetails, ServerRow, StatusDetails } from "@/lib/server-status";
-import { getStatusDetails, isDatabase, versionLabel } from "@/lib/server-status";
+import { appStateDetails, getStatusDetails, hostDevice, isDatabase, versionLabel } from "@/lib/server-status";
+import { mcpSetupPath, hasKodaDash } from "@/lib/mcp-config";
 import { cn } from "@/lib/utils";
 
 type Feedback = { tone: "ok" | "err"; text: string };
@@ -45,11 +47,15 @@ function StatusIndicator({ status }: { status: StatusDetails }) {
 
 function CopyAddress({ value }: { value: string }) {
   const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 1400);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
 
   async function copy() {
     if (!(await copyText(value))) return;
     setCopied(true);
-    window.setTimeout(() => setCopied(false), 1400);
   }
 
   return (
@@ -58,7 +64,7 @@ function CopyAddress({ value }: { value: string }) {
       onClick={copy}
       aria-label={`Copy ${value}`}
       title="Copy address"
-      className="shrink-0 rounded p-0.5 text-zinc-500 transition-colors hover:text-zinc-200 focus-visible:text-zinc-200 focus-visible:outline-none"
+      className="inline-flex size-8 shrink-0 items-center justify-center rounded-full text-zinc-400 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-brand-ink"
     >
       {copied ? <Check className="size-3 text-emerald-400" /> : <Copy className="size-3" />}
     </button>
@@ -107,22 +113,29 @@ export function AppStatusCard({ status }: { status: AppStateDetails | null }) {
 
 function ServerCard({
   row,
+  stale,
   busy,
   feedback,
   onCommand,
   onOpenDash,
 }: {
   row: ServerRow;
+  stale: boolean;
   busy: boolean;
   feedback?: Feedback;
   onCommand: (row: ServerRow, action: Command) => void;
   onOpenDash: (row: ServerRow) => void;
 }) {
-  const status = getStatusDetails(row.server_version, row.last_online);
+  const status: StatusDetails = stale
+    ? { label: "Last known", tone: "offline" }
+    : row.is_banned
+    ? { label: "Suspended", tone: "offline" }
+    : getStatusDetails(row.server_version, row.last_online);
   const database = isDatabase(row);
-  const hasDash = Number(row.kodadash_port) > 0;
+  const sleeping = row.server_version === "HIBERNATED" && !row.is_banned;
+  const hasDash = !stale && hasKodaDash(row);
   const online = status.tone === "online";
-  const address = row.base_domain ? `${row.host}.${row.base_domain}` : row.host;
+  const address = database ? row.host : `${row.host}.${row.base_domain || "kodanetwork.eu"}`;
 
   return (
     <div className="resend-glass-panel flex h-full flex-col overflow-hidden rounded-2xl transition-colors hover:bg-white/[0.03]">
@@ -137,7 +150,9 @@ function ServerCard({
                   : "bg-brand/10 text-brand-ink",
               )}
             >
-              {database ? (
+              {sleeping ? (
+                <Archive className="size-4" strokeWidth={1.75} />
+              ) : database ? (
                 <Database className="size-4" strokeWidth={1.75} />
               ) : (
                 <Server className="size-4" strokeWidth={1.75} />
@@ -156,27 +171,38 @@ function ServerCard({
               </div>
               <div className="mt-0.5 flex min-w-0 items-center gap-1.5 font-mono text-xs text-zinc-400">
                 <span className="truncate">{address}</span>
-                <CopyAddress value={address} />
+                {!stale && !sleeping && !row.is_banned && <CopyAddress key={address} value={address} />}
               </div>
             </div>
           </div>
           <StatusIndicator status={status} />
         </div>
 
-        <div className={cn("mt-5 grid gap-4 border-t border-white/[0.06] pt-4", database ? "grid-cols-2" : "grid-cols-3")}>
-          {database ? null : (
-            <Metric label="Players">
-              <span className="text-white">{online ? row.online_players ?? 0 : 0}</span>
-              <span className="text-zinc-500"> / {row.max_players || 0}</span>
+        {sleeping ? (
+          <div className="mt-4 rounded-xl border border-amber-400/15 bg-amber-400/[0.04] p-3.5">
+            <p className="text-sm font-medium text-amber-200">Wake up on the hosting device</p>
+            <p className="mt-1 text-[13px] leading-5 text-zinc-400">
+              {row.is_guest
+                ? "The owner can restore this server in the Android app. Shared controls return after wake-up."
+                : "Open this server in the Android app and choose Wake up, then Start. If the files are missing, import a backup from the original device."}
+            </p>
+          </div>
+        ) : (
+          <div className={cn("mt-5 grid gap-4 border-t border-white/[0.06] pt-4", database ? "grid-cols-2" : "grid-cols-3")}>
+            {database ? null : (
+              <Metric label="Players">
+                <span className="text-white">{stale ? "—" : online ? row.online_players ?? 0 : 0}</span>
+                <span className="text-zinc-500"> / {row.max_players || 0}</span>
+              </Metric>
+            )}
+            <Metric label="Memory">{memoryLabel(row.ram_mb)}</Metric>
+            <Metric label="Version">
+              <span className="truncate">{versionLabel(row.server_version)}</span>
             </Metric>
-          )}
-          <Metric label="Memory">{memoryLabel(row.ram_mb)}</Metric>
-          <Metric label="Version">
-            <span className="truncate">{versionLabel(row.server_version)}</span>
-          </Metric>
-        </div>
+          </div>
+        )}
 
-        {feedback ? (
+        {feedback && !sleeping ? (
           <p
             className={cn(
               "mt-3.5 text-xs",
@@ -189,18 +215,20 @@ function ServerCard({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] bg-white/[0.015] px-4 py-2.5">
-        {database ? (
-          <span className="px-1 text-[11px] text-zinc-500">Managed in the KodaHosting app</span>
+        {sleeping || database ? (
+          <span className="px-1 text-xs text-zinc-400">
+            {sleeping ? "Join address and remote access paused" : "Managed in the KodaHosting app"}
+          </span>
         ) : (
           <div className="flex flex-wrap items-center gap-1">
             <Button
               type="button"
               size="sm"
               variant="ghost"
-              disabled={busy}
+              disabled={busy || status.tone === "pending"}
               onClick={() => onCommand(row, "start")}
               className={cn(
-                "h-7 gap-1.5 rounded-full px-2.5 text-[12px]",
+                "h-9 gap-1.5 rounded-full px-3 text-xs",
                 !online
                   ? "bg-white/[0.12] text-white hover:bg-white/[0.18]"
                   : "text-zinc-400 hover:bg-white/[0.06] hover:text-white",
@@ -212,9 +240,9 @@ function ServerCard({
               type="button"
               size="sm"
               variant="ghost"
-              disabled={busy}
+              disabled={busy || status.tone === "pending"}
               onClick={() => onCommand(row, "restart")}
-              className="h-7 gap-1.5 rounded-full px-2.5 text-[12px] text-zinc-400 hover:bg-white/[0.06] hover:text-white"
+              className="h-9 gap-1.5 rounded-full px-3 text-xs text-zinc-400 hover:bg-white/[0.06] hover:text-white"
             >
               <RotateCw className="size-3.5" /> Restart
             </Button>
@@ -222,20 +250,20 @@ function ServerCard({
               type="button"
               size="sm"
               variant="ghost"
-              disabled={busy}
+              disabled={busy || status.tone === "pending"}
               onClick={() => onCommand(row, "stop")}
-              className="h-7 gap-1.5 rounded-full px-2.5 text-[12px] text-red-400 hover:bg-red-500/15 hover:text-red-300"
+              className="h-9 gap-1.5 rounded-full px-3 text-xs text-red-400 hover:bg-red-500/15 hover:text-red-300"
             >
               <Square className="size-3.5" /> Stop
             </Button>
           </div>
         )}
 
-        {database ? null : hasDash ? (
+        {database || stale || sleeping || row.is_banned ? null : hasDash ? (
           <div className="flex items-center gap-1">
             <a
-              href={`/mcp?server=${encodeURIComponent(row.host)}`}
-              className="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[12px] text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-white"
+              href={mcpSetupPath(row)}
+              className="inline-flex h-9 items-center gap-1 rounded-full px-3 text-xs text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-white"
               title="Set up KodaDash MCP for this server"
             >
               <Terminal className="size-3" /> MCP
@@ -245,9 +273,9 @@ function ServerCard({
                 type="button"
                 size="sm"
                 variant="ghost"
-                disabled={busy}
+                disabled={busy || status.tone === "pending"}
                 onClick={() => onOpenDash(row)}
-                className="h-7 gap-1 rounded-full px-2.5 text-[12px] text-brand-ink hover:bg-brand/10 hover:text-brand"
+                className="h-9 gap-1 rounded-full px-3 text-xs text-brand-ink hover:bg-brand/10 hover:text-brand"
               >
                 KodaDash <ArrowUpRight className="size-3.5" />
               </Button>
@@ -274,15 +302,14 @@ function ServerCard({
 }
 
 export function DeviceCard({ rows }: { rows: ServerRow[] }) {
-  const row = rows.find((item) => item.total_ram_mb) || rows.find((item) => item.device_model);
-  if (!row) return null;
+  const row = hostDevice(rows);
+  if (!row || !(row.total_ram_mb || row.device_model)) return null;
 
   const total = row.total_ram_mb || 0;
-  const free = row.free_ram_mb || 0;
+  const free = Math.max(0, Math.min(total, row.free_ram_mb ?? 0));
   const usedPct = total > 0 ? Math.min(100, Math.round(((total - free) / total) * 100)) : 0;
-  const age = row.app_last_ping
-    ? (Date.now() - new Date(row.app_last_ping).getTime()) / 1000
-    : Infinity;
+  const app = appStateDetails(row.app_state, row.app_last_ping);
+  const live = app?.tone === "online" || app?.tone === "warn";
 
   return (
     <div className="resend-glass-panel rounded-2xl p-5">
@@ -296,11 +323,11 @@ export function DeviceCard({ rows }: { rows: ServerRow[] }) {
         <span
           className={cn(
             "inline-flex items-center gap-1.5 font-mono text-[11px]",
-            age < 60 ? "text-emerald-400" : "text-zinc-500",
+            live ? "text-emerald-400" : "text-zinc-500",
           )}
         >
-          <span className={cn("size-1.5 rounded-full", age < 60 ? "bg-emerald-400" : "bg-zinc-600")} />
-          {age < 60 ? "Live" : `Last seen ${relativeTime(row.app_last_ping)}`}
+          <span className={cn("size-1.5 rounded-full", live ? "bg-emerald-400" : "bg-zinc-600")} />
+          {live ? "Live" : `Last seen ${relativeTime(row.app_last_ping)}`}
         </span>
       </div>
 
@@ -344,9 +371,9 @@ export function DeviceCard({ rows }: { rows: ServerRow[] }) {
           <div className="font-mono text-[10.5px] tracking-[0.06em] text-zinc-500 uppercase">App</div>
           <div className="mt-1 font-mono text-sm font-medium text-white">{row.app_version || "--"}</div>
           <div className="mt-1.5 text-[11px] text-zinc-500">
-            {row.app_state === "FOREGROUND"
+            {live && row.app_state === "FOREGROUND"
               ? "Active on device"
-              : row.app_state === "BACKGROUND"
+              : live && row.app_state === "BACKGROUND"
                 ? "Running in background"
                 : "Not connected"}
           </div>
@@ -363,7 +390,8 @@ export function DeviceCard({ rows }: { rows: ServerRow[] }) {
 export function ServersView({
   rows,
   error,
-  busyHost,
+  busyHosts,
+  loading,
   feedback,
   inviteBanner,
   onCommand,
@@ -373,7 +401,8 @@ export function ServersView({
 }: {
   rows: ServerRow[];
   error: string;
-  busyHost: string | null;
+  busyHosts: ReadonlySet<string>;
+  loading: boolean;
   feedback: Record<string, Feedback>;
   inviteBanner: Feedback | null;
   onCommand: (row: ServerRow, action: Command) => void;
@@ -424,13 +453,17 @@ export function ServersView({
         <ErrorState
           code="SYNC ERROR"
           title="Could not load your servers"
-          description="We could not reach the KodaHosting backend to refresh your server list."
+          description={servers.length
+            ? "Showing the last successful refresh. Controls will return as soon as the server list is current."
+            : "We could not refresh your server list."}
           detail={error}
           onRetry={onRetry}
         />
       ) : null}
 
-      {!error && servers.length === 0 ? (
+      {loading && !servers.length && !error ? (
+        <p role="status" className="py-12 text-center text-sm text-zinc-400">Loading servers…</p>
+      ) : !error && servers.length === 0 ? (
         <div className="resend-glass-panel rounded-2xl p-12 text-center">
           <div className="mx-auto mb-3 flex size-11 items-center justify-center rounded-xl bg-white/[0.05] text-zinc-400">
             <Server className="size-5" />
@@ -446,8 +479,9 @@ export function ServersView({
             <Reveal key={row.id || row.host} delay={Math.min(index * 60, 240)} className="h-full">
               <ServerCard
                 row={row}
-                busy={busyHost === row.host}
-                feedback={feedback[row.host]}
+                stale={!!error}
+                busy={busyHosts.has(row.id || row.host) || !!error || !!row.is_banned}
+                feedback={error ? undefined : feedback[row.id || row.host]}
                 onCommand={onCommand}
                 onOpenDash={onOpenDash}
               />
@@ -456,12 +490,17 @@ export function ServersView({
         </div>
       )}
 
-      <DeviceCard rows={rows} />
+      {!error && <DeviceCard rows={rows} />}
     </div>
   );
 }
 
-export function DatabasesView({ rows }: { rows: ServerRow[] }) {
+export function DatabasesView({ rows, loading, error, onRetry }: {
+  rows: ServerRow[];
+  loading: boolean;
+  error: string;
+  onRetry: () => void;
+}) {
   const databases = rows.filter(isDatabase);
 
   return (
@@ -482,7 +521,12 @@ export function DatabasesView({ rows }: { rows: ServerRow[] }) {
         ) : null}
       </div>
 
-      {databases.length === 0 ? (
+      {error ? (
+        <ErrorState code="SYNC ERROR" title="Could not load databases"
+          description="Try refreshing the server list." detail={error} onRetry={onRetry} />
+      ) : loading && !databases.length ? (
+        <p role="status" className="py-12 text-center text-sm text-zinc-400">Loading databases…</p>
+      ) : databases.length === 0 ? (
         <div className="resend-glass-panel rounded-2xl p-12 text-center">
           <div className="mx-auto mb-3 flex size-11 items-center justify-center rounded-xl bg-white/[0.05] text-zinc-400">
             <Database className="size-5" />
@@ -498,6 +542,7 @@ export function DatabasesView({ rows }: { rows: ServerRow[] }) {
             <Reveal key={row.id || row.host} delay={Math.min(index * 60, 240)} className="h-full">
               <ServerCard
                 row={row}
+                stale={!!error}
                 busy={false}
                 onCommand={() => {}}
                 onOpenDash={() => {}}
