@@ -1,3 +1,27 @@
+// Generated from Google Play's public device catalog by tools/benchmark/device_names.py
+// in the Android project. Model codes remain the unique keys for comparisons and API calls.
+import catalog from "./benchmark-models.json" with { type: "json" };
+
+export function deviceName(model: string) {
+  const key = model.trim().toUpperCase();
+  return Object.hasOwn(catalog, key) ? catalog[key as keyof typeof catalog] : model;
+}
+
+export function modelLabels(items: ModelStats[]) {
+  const counts = new Map<string, number>();
+  for (const { model } of items) {
+    const name = deviceName(model);
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  return new Map(
+    items.map(({ model }) => {
+      const name = deviceName(model);
+      const distinguish = name !== model && (counts.get(name) ?? 0) > 1;
+      return [model, distinguish ? `${name} (${model})` : name];
+    }),
+  );
+}
+
 export const diagnostics = {
   single: ["CPU · 1 thread", "sections/s"],
   multi: ["CPU · 4 threads", "sections/s"],
@@ -54,7 +78,7 @@ export function ranking(items: ModelStats[], search: string, min: number, sort: 
   return items
     .filter(
       (row) =>
-        row.model.toLowerCase().includes(part) &&
+        (row.model.toLowerCase().includes(part) || deviceName(row.model).toLowerCase().includes(part)) &&
         (isProbe(sort) ? ((sort === "gpu10" ? row.rendered : row.measured) ?? 0) : row.devices) >= min &&
         measurement(row, sort) !== undefined,
     )

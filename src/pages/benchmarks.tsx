@@ -24,6 +24,7 @@ import { publicApi } from "@/lib/public-api";
 import {
   benchmarkVersion,
   stableStage,
+  modelLabels,
   metricLabel,
   diagnostics,
   isProbe,
@@ -41,7 +42,7 @@ const panel = "resend-glass-panel rounded-3xl";
 const deviceKeys = Object.keys(diagnostics) as Diagnostic[];
 const select = "h-10 max-w-full rounded-full border-0 bg-zinc-900 px-4 text-sm text-zinc-200";
 const seconds = (ms: number) => (ms / 1000).toFixed(2) + " s";
-function compareRows(rows: ModelStats[]) {
+function compareRows(rows: ModelStats[], labels: Map<string, string>) {
   const maxScore = Math.max(1, ...rows.map((row) => row.score));
   const metrics: [string, (r: ModelStats) => string][] = [
     ["Devices", (r) => String(r.devices)],
@@ -64,7 +65,7 @@ function compareRows(rows: ModelStats[]) {
         {rows.map((r, i) => (
           <div key={r.model}>
             <div className="mb-1 flex justify-between gap-3 text-xs">
-              <span className="break-all">{r.model}</span>
+              <span className="break-words" title={r.model}>{labels.get(r.model)}</span>
               <strong className="shrink-0">{r.score.toLocaleString()} pts</strong>
             </div>
             <div className="h-2 overflow-hidden rounded-full bg-white/10">
@@ -82,7 +83,7 @@ function compareRows(rows: ModelStats[]) {
             <th className="pb-3 pr-4 text-zinc-500">Median</th>
             {rows.map((r) => (
               <th className="min-w-28 break-words pb-3 pr-3" key={r.model}>
-                {r.model}
+                {labels.get(r.model)}
               </th>
             ))}
           </tr>
@@ -347,6 +348,7 @@ export function Benchmarks() {
     [board, search, minimum, sort],
   );
   const maximum = rows.reduce((v, r) => Math.max(v, measurement(r, sort) ?? 0), 1);
+  const labels = useMemo(() => modelLabels(board?.items ?? []), [board]);
   const chosen = (board?.items || []).filter((row) => selected.includes(row.model));
   return (
     <div ref={page} className="benchmark-page flex min-h-svh flex-col bg-black text-zinc-100">
@@ -400,9 +402,9 @@ export function Benchmarks() {
             <div className="relative min-w-48 flex-1">
               <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-zinc-500" />
               <Input
-                aria-label="Filter by model"
+                aria-label="Search by name or model code"
                 className="h-10 rounded-full border-0 bg-white/[0.06] pl-10 text-sm text-white placeholder:text-zinc-500 focus-visible:ring-1 focus-visible:ring-white/20"
-                placeholder="Search a device model"
+                placeholder="Name or model code"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
@@ -460,7 +462,7 @@ export function Benchmarks() {
                 Clear
               </Button>
             </div>
-            {compareRows(chosen)}
+            {compareRows(chosen, labels)}
           </section>
         )}
         <section className={panel + " overflow-hidden"} aria-live="polite">
@@ -492,7 +494,7 @@ export function Benchmarks() {
                 <div className="flex items-center gap-3">
                   <span className="font-mono text-xs text-zinc-500">{i + 1}</span>
                   <div>
-                    <h3 className="break-all font-medium">{r.model}</h3>
+                    <h3 className="break-words font-medium" title={r.model}>{labels.get(r.model)}</h3>
                     <p className="text-xs text-zinc-400">
                       {r.capacity.toLocaleString()} stable clients across {r.devices}{" "}
                       {r.devices === 1 ? "device" : "devices"}

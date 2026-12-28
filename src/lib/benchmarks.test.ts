@@ -1,7 +1,7 @@
 import { replay } from "./benchmark-replays.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ranking, stableStage, metricLabel } from "./benchmarks.ts";
+import { deviceName, modelLabels, ranking, stableStage, metricLabel } from "./benchmarks.ts";
 const items = ["A", "B", "C"].map((model, index) => ({
   model,
   devices: index + 1,
@@ -66,4 +66,23 @@ test("the desktop replay has a verified stable stage and an adjacent failure", (
   }
   assert.ok(highest > 16);
   assert.equal(lowest, highest + 1);
+});
+
+test("device names resolve on the board, comparison and search without changing model keys", () => {
+  const phone = { ...items[0], model: "2512BPNDAC" };
+  assert.equal(deviceName(phone.model), "Xiaomi 17 Ultra");
+  assert.equal(deviceName("sm-s928b"), "Samsung Galaxy S24 Ultra");
+  assert.equal(deviceName("2311DRK48G"), "POCO X6 Pro 5G");
+  assert.equal(deviceName("2512BPNDAG"), "2512BPNDAG"); // Used by two different phones.
+  assert.equal(deviceName("Unknown Model"), "Unknown Model");
+  assert.equal(deviceName("__proto__"), "__proto__");
+  for (const query of ["xiaomi", "17 Ultra", "bPNDaC"]) {
+    assert.equal(ranking([phone], query, 1, "score")[0], phone);
+  }
+  assert.equal(modelLabels([phone]).get(phone.model), "Xiaomi 17 Ultra");
+  const sibling = { ...phone, model: "2512BPNDAI" };
+  const labels = modelLabels([phone, sibling]);
+  assert.equal(labels.size, 2);
+  assert.equal(labels.get(phone.model), "Xiaomi 17 Ultra (2512BPNDAC)");
+  assert.equal(labels.get(sibling.model), "Xiaomi 17 Ultra (2512BPNDAI)");
 });
