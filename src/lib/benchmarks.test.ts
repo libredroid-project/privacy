@@ -22,3 +22,22 @@ test("leaderboard filters and directions leave the original rows intact", () => 
   assert.equal(loadLabel(16), "16+");
   assert.equal(loadLabel(0), "0");
 });
+test("device rankings omit absent GPU tests, use metric sample sizes and prefer lower latency", () => {
+  const data = items.map((r, i) => ({
+    ...r,
+    measured: 2,
+    rendered: i === 1 ? 0 : 1,
+    probes: { rtt: 100 - i, single: 55 + i, ...(i === 1 ? {} : { gpu10: 123 + i }) },
+  }));
+  assert.deepEqual(
+    ranking(data, "", 1, "rtt").map((r) => r.model),
+    ["C", "B", "A"],
+  );
+  assert.deepEqual(
+    ranking(data, "", 1, "gpu10").map((r) => r.model),
+    ["C", "A"],
+  );
+  assert.equal(ranking(data, "", 2, "gpu10").length, 0);
+  assert.equal(ranking(data, "", 2, "single")[0].model, "C");
+  assert.equal(ranking(items, "", 1, "single").length, 0);
+});
