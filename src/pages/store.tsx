@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import { Download, FileText, Plus, RefreshCw, Search } from "lucide-react";
+import { lazy, useEffect, useMemo, useState } from "react";
+import { Bookmark, Download, FileText, Plus, RefreshCw, Search } from "lucide-react";
 import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -12,67 +12,83 @@ import { OverloadDialog } from "@/components/overload-dialog";
 import { Reveal } from "@/components/reveal";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
-import { api, publicApi, setRateLimitHandler } from "@/lib/api";
+import { publicApi, setRateLimitHandler } from "@/lib/public-api";
 import { plural } from "@/lib/format";
-import { safeImageUrl } from "@/lib/security";
+import { ExtensionIcon } from "@/store/extension-icon";
+import { useSaved } from "@/store/use-saved";
+import { hasUpdate } from "@/lib/saved-extensions";
 import { applyDocumentSeo, SEO_PAGES } from "@/lib/seo";
-import { DetailDialog } from "@/store/detail-dialog";
-import { LoginDialog } from "@/store/login-dialog";
-import { MyExtensions } from "@/store/my-extensions";
-import { useSession } from "@/store/use-session";
-import type { CatalogItem, MyExtension, StoreStatus } from "@/store/types";
+import { SectionLoader } from "@/components/section-loader";
+import type { CatalogItem, StoreStatus } from "@/store/types";
 import { CATEGORIES } from "@/store/types";
 import { cn } from "@/lib/utils";
 
-function StoreIcon({ url, name }: { url?: string; name: string }) {
-  const safeUrl = safeImageUrl(url);
-  if (safeUrl) {
-    return (
-      <img
-        src={safeUrl}
-        alt=""
-        className="size-11 shrink-0 rounded-xl object-cover"
-      />
-    );
+const DetailDialog = lazy(() => import("@/store/detail-dialog").then(m => ({ default: m.DetailDialog })));
+const StoreAccount = lazy(() => import("@/store/store-account").then(m => ({ default: m.StoreAccount })));
+const authKey = /^sb-.+-auth-token(?:-code-verifier)?$/;
+
+// This is only a bundle-loading hint. The session and account data always come from Supabase.
+function needsAccount() {
+  if (new URLSearchParams(location.search).has("code") || /(?:^#|&)access_token=/.test(location.hash)) return true;
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      if (authKey.test(localStorage.key(i) || "")) return true;
+    }
+    return false;
+  } catch {
+    return true;
   }
-  return (
-    <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-white/[0.07] font-display text-sm font-semibold text-white">
-      {(name || "?").trim().charAt(0).toUpperCase()}
-    </div>
-  );
 }
 
-function updateQuery(updates: Record<string, string | null>) {
+function updateQuery(updates: Record<string, string | null>, push = false) {
   const url = new URL(window.location.href);
   for (const [key, value] of Object.entries(updates)) {
     if (value === null || value === "") url.searchParams.delete(key);
     else url.searchParams.set(key, value);
   }
-  history.replaceState(null, "", url.pathname + url.search);
+  if (push) history.pushState({ kodaStoreDetail: true }, "", url.pathname + url.search);
+  else history.replaceState(history.state, "", url.pathname + url.search);
 }
 
 export function StorePage() {
   const params = new URLSearchParams(window.location.search);
-  const { session, ready, signOut } = useSession();
+  const [loadAccount, setLoadAccount] = useState(needsAccount);
+  const [signedIn, setSignedIn] = useState(false);
+
+  useEffect(() => {
+    if (loadAccount) return;
+    const onStorage = (event: StorageEvent) => {
+      if (event.key && authKey.test(event.key)) setLoadAccount(true);
+    };
+    window.addEventListener("storage", onStorage);
+    if (needsAccount()) setLoadAccount(true);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [loadAccount]);
+
+  async function signOut() {
+    try {
+      const { supabase } = await import("@/lib/supabase");
+      const { error } = await supabase.auth.signOut();
+      if (error) throw error;
+      toast.success("Signed out.");
+    } catch {
+      toast.error("Could not sign out. Try again.");
+    }
+  }
 
   const [items, setItems] = useState<CatalogItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [reloadNonce, setReloadNonce] = useState(0);
 
+  const { saved, changeSaved, temporary } = useSaved();
+  const [savedOnly, setSavedOnly] = useState(false);
   const [category, setCategory] = useState("all");
   const [search, setSearch] = useState("");
   const [publisher, setPublisher] = useState(() => (params.get("author") || "").trim());
 
   const [detailId, setDetailId] = useState<string | null>(() => params.get("ext"));
   const [loginOpen, setLoginOpen] = useState(false);
-  const [afterLogin, setAfterLogin] = useState<"mine" | null>(null);
-
-  const [mine, setMine] = useState<MyExtension[]>([]);
-  const [mineLoading, setMineLoading] = useState(false);
-  const [mineError, setMineError] = useState("");
-  const [mineNonce, setMineNonce] = useState(0);
-
   const [status, setStatus] = useState<StoreStatus | null>(null);
   const [statusError, setStatusError] = useState(false);
   const [overload, setOverload] = useState({ open: false, seconds: 30, nonce: 0 });
@@ -85,64 +101,38 @@ export function StorePage() {
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
     setLoading(true);
     setError("");
-    publicApi<{ items?: CatalogItem[] }>("/v1/extensions")
+    publicApi<{ items?: CatalogItem[] }>("/v1/extensions", { signal: controller.signal })
       .then((data) => {
-        if (!cancelled) setItems(data.items || []);
+        if (!controller.signal.aborted) setItems(data.items || []);
       })
       .catch((err: Error) => {
-        if (!cancelled) setError(err.message);
+        if (!controller.signal.aborted) setError(err.message);
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       });
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [reloadNonce]);
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
     setStatusError(false);
-    publicApi<StoreStatus>("/v1/status")
+    publicApi<StoreStatus>("/v1/status", { signal: controller.signal })
       .then((data) => {
-        if (!cancelled) setStatus(data);
+        if (!controller.signal.aborted) setStatus(data);
       })
       .catch(() => {
-        if (!cancelled) setStatusError(true);
+        if (!controller.signal.aborted) setStatusError(true);
       });
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [reloadNonce]);
-
-  useEffect(() => {
-    if (!ready) return;
-    if (!session) {
-      setMine([]);
-      setMineError("");
-      setMineLoading(false);
-      return;
-    }
-    let cancelled = false;
-    setMineLoading(true);
-    setMineError("");
-    api<{ items?: MyExtension[] }>("/v1/me/extensions")
-      .then((data) => {
-        if (!cancelled) setMine(data.items || []);
-      })
-      .catch((err: Error) => {
-        if (!cancelled) setMineError(err.message);
-      })
-      .finally(() => {
-        if (!cancelled) setMineLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [ready, session?.user.id, mineNonce]);
 
   useEffect(() => {
     const baseSeo = SEO_PAGES["store.html"];
@@ -163,14 +153,22 @@ export function StorePage() {
     }
   }, [publisher]);
 
-  const refreshMine = useCallback(() => setMineNonce((value) => value + 1), []);
+  useEffect(() => {
+    const sync = () => setDetailId(new URLSearchParams(location.search).get("ext"));
+    window.addEventListener("popstate", sync);
+    return () => window.removeEventListener("popstate", sync);
+  }, []);
 
   function openDetail(extId: string) {
     setDetailId(extId);
-    updateQuery({ ext: extId });
+    updateQuery({ ext: extId }, true);
   }
 
   function closeDetail() {
+    if (history.state?.kodaStoreDetail) {
+      history.back();
+      return;
+    }
     setDetailId(null);
     updateQuery({ ext: null });
   }
@@ -180,44 +178,37 @@ export function StorePage() {
     updateQuery({ author: author || null });
   }
 
-  function loginSuccess() {
-    const intent = afterLogin;
-    setAfterLogin(null);
-    if (intent === "mine") {
-      window.setTimeout(() => {
-        document.getElementById("mine")?.scrollIntoView({ behavior: "smooth" });
-      }, 200);
-    }
-  }
-
-  async function withdraw(extId: string) {
-    try {
-      await api(`/v1/extensions/${encodeURIComponent(extId)}/withdraw`, { method: "POST" });
-      refreshMine();
-      setReloadNonce((value) => value + 1);
-      toast.success("Extension withdrawn.");
-    } catch (err) {
-      toast.error("Could not withdraw: " + (err as Error).message);
-      throw err;
-    }
-  }
-
   const term = search.trim().toLowerCase();
-  const visible = items.filter((item) => {
+  const index = useMemo(() => items.map(item => ({
+    item, text: `${item.name} ${item.summary || ""} ${item.author || ""} ${item.ext_id}`.toLowerCase(),
+  })), [items]);
+  const visible = useMemo(() => index.filter(({ item, text }) => {
+    if (savedOnly && !saved.has(item.ext_id)) return false;
     if (publisher && (item.author || "") !== publisher) return false;
     if (category !== "all" && item.category !== category) return false;
-    if (!term) return true;
-    return `${item.name} ${item.summary || ""} ${item.author || ""}`.toLowerCase().includes(term);
-  });
+    return !term || text.includes(term);
+  }).map(({ item }) => item), [index, term, category, publisher, saved, savedOnly]);
+  const counts = useMemo(() => {
+    let count = 0;
+    let updates = 0;
+    for (const item of items) {
+      if (!saved.has(item.ext_id)) continue;
+      count++;
+      if (hasUpdate(saved, item.ext_id, item.latest_version?.version_code)) updates++;
+    }
+    return { count, updates };
+  }, [items, saved]);
   const publisherCount = publisher
     ? items.filter((item) => (item.author || "") === publisher).length
     : 0;
 
-  const emptyText = publisher
-    ? "This publisher has no extensions in the store right now."
-    : term || category !== "all"
-      ? "No extensions match this search."
-      : "Nothing here yet. The first extensions will appear after review.";
+  const emptyText = savedOnly && counts.count === 0
+    ? "No saved extensions are available. Use the bookmark on an extension to save it here."
+    : term || category !== "all" || savedOnly
+      ? "No extensions match these filters."
+      : publisher
+        ? "This publisher has no extensions in the store right now."
+        : "Nothing here yet. The first extensions will appear after review.";
 
   const statusLine = status
     ? `API online · ${status.servers?.online ?? status.servers?.total ?? 0} servers${status.servers?.online == null ? "" : " online"} · ${status.servers?.players_online ?? 0} players · ${plural(status.extensions?.published ?? 0, "extension")}`
@@ -230,12 +221,9 @@ export function StorePage() {
       <SiteHeader
         active="store"
         auth={{
-          signedIn: Boolean(session),
-          onSignIn: () => setLoginOpen(true),
-          onSignOut: () => {
-            void signOut();
-            toast.success("Signed out.");
-          },
+          signedIn,
+          onSignIn: () => { setLoadAccount(true); setLoginOpen(true); },
+          onSignOut: () => void signOut(),
         }}
       />
 
@@ -318,9 +306,22 @@ export function StorePage() {
             />
           </div>
 
-          <div className="mt-6 font-mono text-xs text-zinc-500 tabular">
-            {loading ? "Loading registry…" : `${visible.length} ${visible.length === 1 ? "extension" : "extensions"}`}
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+            <span aria-live="polite" className="font-mono text-xs text-zinc-400 tabular">
+              {loading ? "Loading store…" : plural(visible.length, "extension")}
+            </span>
+            <button type="button" aria-pressed={savedOnly} aria-label="Show saved extensions"
+              onClick={() => setSavedOnly(value => !value)}
+              className={cn("inline-flex min-h-10 items-center gap-2 rounded-full px-3 text-xs transition-colors",
+                savedOnly ? "bg-white/[0.12] text-white" : "text-zinc-300 hover:bg-white/[0.05]")}>
+              <Bookmark className="size-3.5" fill={savedOnly ? "currentColor" : "none"} aria-hidden />
+              Saved {counts.count}
+              {counts.updates > 0 && <span className="text-blue-300">{plural(counts.updates, "update")}</span>}
+            </button>
           </div>
+          {savedOnly && <p className="text-xs leading-5 text-zinc-400">
+            {temporary ? "Saved for this visit." : "Saved in this browser."} New versions are marked until you review them.
+          </p>}
 
           <div className="mt-4">
             {error ? (
@@ -350,116 +351,100 @@ export function StorePage() {
             ) : visible.length === 0 ? (
               <div className="rounded-2xl bg-[#09090b] p-12 text-center text-sm text-zinc-400">
                 {emptyText}
+                {(savedOnly || term || category !== "all" || publisher) &&
+                  <div className="mt-4"><button type="button" className="koda-btn-pill h-10 px-4 text-xs"
+                    onClick={() => { setSavedOnly(false); setSearch(""); setCategory("all"); applyPublisher(""); }}>
+                    Clear filters
+                  </button></div>}
               </div>
             ) : (
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {visible.map((item, index) => (
-                  <Reveal key={item.ext_id} delay={Math.min(index * 35, 210)} className="h-full">
-                    <button
-                      type="button"
-                      onClick={() => openDetail(item.ext_id)}
-                      className="group flex h-full w-full flex-col justify-between rounded-2xl bg-[#09090b] p-5 text-left transition-colors duration-150 hover:bg-white/[0.05] focus-visible:outline-2 focus-visible:outline-white/40"
-                    >
-                      <div>
-                        <div className="flex items-start gap-3">
-                          <StoreIcon url={item.icon_url} name={item.name} />
-                          <div className="min-w-0 flex-1">
-                            <div className="truncate font-display text-base font-medium text-white">
-                              {item.name}
+                {visible.map((item, index) => {
+                  const version = item.latest_version;
+                  const bookmarked = saved.has(item.ext_id);
+                  const updated = hasUpdate(saved, item.ext_id, version?.version_code);
+                  return (
+                    <Reveal key={item.ext_id} delay={Math.min(index * 24, 120)} className="h-full">
+                      <article className="relative flex h-full min-w-0 flex-col justify-between rounded-2xl bg-[#09090b] p-5 text-left transition-colors duration-150 hover:bg-white/[0.05]">
+                        <div>
+                          <div className="flex items-start gap-3">
+                            <ExtensionIcon url={item.icon_url} name={item.name} />
+                            <div className="min-w-0 flex-1">
+                              <h2 className="truncate font-display text-base font-medium text-white">
+                                <button type="button" className="block max-w-full truncate text-left outline-none after:absolute after:inset-0 after:rounded-2xl focus-visible:after:outline-2 focus-visible:after:outline-white/60"
+                                  onClick={() => openDetail(item.ext_id)}>
+                                  {item.name}
+                                </button>
+                              </h2>
+                              <div className="mt-1 flex min-w-0 items-center gap-2 text-xs text-zinc-400">
+                                {item.author ? (
+                                  <button type="button" className="relative truncate text-left underline decoration-transparent underline-offset-4 transition-colors hover:text-zinc-200 hover:decoration-white/25"
+                                    onClick={() => applyPublisher(item.author || "")}>
+                                    {item.author}
+                                  </button>
+                                ) : <span>Unknown author</span>}
+                              </div>
                             </div>
-                            <div className="mt-0.5 truncate text-xs text-zinc-500">
-                              {item.author ? (
-                                <span
-                                  role="link"
-                                  tabIndex={0}
-                                  onClick={(event) => {
-                                    event.stopPropagation();
-                                    applyPublisher(item.author || "");
-                                  }}
-                                  onKeyDown={(event) => {
-                                    if (event.key === "Enter") {
-                                      event.stopPropagation();
-                                      applyPublisher(item.author || "");
-                                    }
-                                  }}
-                                  className="underline decoration-transparent underline-offset-2 transition-colors hover:text-zinc-200 hover:decoration-white/25"
-                                >
-                                  {item.author}
-                                </span>
-                              ) : (
-                                "unknown author"
-                              )}
-                              {item.latest_version ? ` · v${item.latest_version.version}` : ""}
-                            </div>
+                            {version?.version_code && (
+                              <button type="button" aria-pressed={bookmarked}
+                                aria-label={bookmarked ? `Remove ${item.name} from saved` : `Save ${item.name}`}
+                                title={bookmarked ? "Remove from saved" : "Save in this browser"}
+                                className={cn("relative -mt-2 -mr-2 grid size-11 shrink-0 place-items-center rounded-full transition-colors hover:bg-white/[0.07]",
+                                  bookmarked ? "text-white" : "text-zinc-400")}
+                                onClick={() => changeSaved(item.ext_id, bookmarked ? null : version.version_code)}>
+                                <Bookmark aria-hidden className="size-[18px]" fill={bookmarked ? "currentColor" : "none"} />
+                              </button>
+                            )}
                           </div>
+                          <p className="mt-4 line-clamp-2 min-h-[2.75rem] text-sm leading-6 text-zinc-400 [overflow-wrap:anywhere]">
+                            {item.summary || ""}
+                          </p>
                         </div>
-                        <p className="mt-4 line-clamp-2 min-h-[2.75rem] text-sm leading-6 text-zinc-400">
-                          {item.summary || ""}
-                        </p>
-                      </div>
-
-                      <div className="mt-5 flex items-center gap-3 pt-3 font-mono text-xs text-zinc-500 tabular">
-                        <span className="inline-flex items-center gap-1.5">
-                          <Download className="size-3.5" />
-                          {(item.downloads || 0).toLocaleString()}
-                        </span>
-                        {item.license ? (
-                          <>
-                            <span aria-hidden="true">·</span>
+                        <div className="mt-5 flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 font-mono text-xs text-zinc-400 tabular">
+                          {version && <span className="inline-flex max-w-full items-center gap-2">
+                            <span className="truncate">v{version.version}</span>
+                            {updated && <span className="shrink-0 rounded-full bg-blue-400/10 px-2 py-1 font-sans text-[11px] font-medium text-blue-300">Updated</span>}
+                          </span>}
+                          <span className="inline-flex items-center gap-1.5">
+                            <Download className="size-3.5" aria-hidden />
+                            {(item.downloads || 0).toLocaleString()}<span className="sr-only"> downloads</span>
+                          </span>
+                          {item.license && (
                             <span className="inline-flex min-w-0 items-center gap-1.5">
-                              <FileText className="size-3.5 shrink-0" />
+                              <FileText className="size-3.5 shrink-0" aria-hidden />
                               <span className="truncate">{item.license}</span>
                             </span>
-                          </>
-                        ) : null}
-                      </div>
-                    </button>
-                  </Reveal>
-                ))}
+                          )}
+                        </div>
+                      </article>
+                    </Reveal>
+                  );
+                })}
               </div>
             )}
           </div>
 
-          {session ? (
-            <section id="mine" className="mt-16 scroll-mt-20 pt-10">
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <h2 className="font-display text-xl font-medium tracking-tight text-white">
-                    My submissions
-                  </h2>
-                  <p className="mt-1 text-sm text-zinc-400">
-                    Packages submitted for review and currently listed under your account.
-                  </p>
-                </div>
-                <a
-                  href="/developer?new=1"
-                  className="koda-btn-pill h-9 px-4 text-xs whitespace-nowrap shrink-0"
-                >
-                  <Plus className="size-3.5" />
-                  Submit in console
-                </a>
-              </div>
-              <div className="mt-5">
-                <MyExtensions
-                  items={mine}
-                  loading={mineLoading}
-                  error={mineError}
-                  onWithdraw={withdraw}
-                />
-              </div>
-            </section>
-          ) : null}
+          {loadAccount && (
+            <SectionLoader label="your account">
+              <StoreAccount
+                loginOpen={loginOpen}
+                onOpenChange={setLoginOpen}
+                onMember={setSignedIn}
+                onChanged={() => setReloadNonce(current => current + 1)}
+              />
+            </SectionLoader>
+          )}
         </div>
       </main>
 
       <SiteFooter statusLine={statusLine} />
 
-      <LoginDialog
-        open={loginOpen}
-        onOpenChange={setLoginOpen}
-        onSuccess={loginSuccess}
-      />
-      <DetailDialog extId={detailId} onClose={closeDetail} />
+      {detailId && (
+        <SectionLoader floating label="the extension">
+          <DetailDialog key={detailId} extId={detailId} preview={items.find(item => item.ext_id === detailId)}
+            saved={saved} onSave={changeSaved} onClose={closeDetail} />
+        </SectionLoader>
+      )}
       <OverloadDialog
         open={overload.open}
         seconds={overload.seconds}

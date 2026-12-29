@@ -1,4 +1,3 @@
-import { unpack } from "@/lib/studio";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
@@ -17,25 +16,13 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { DevExtension, DevVersion } from "@/developer/types";
 import { formatBytes, formatDate, latestVersion, PERMISSIONS } from "@/developer/types";
-import { publishErrorText, publishVersion } from "@/developer/publish";
-import { runPreflight } from "@/developer/preflight";
+import { useReleaseUpload } from "./use-release-upload";
+import { reviewPackage, type PackageAudit } from "@/developer/preflight";
+import type { InspectionResult } from "./release-check.worker";
+import { newestApproved } from "@/lib/release-diff";
+import { ReleaseChanges } from "./release-changes";
 import { PreflightPanel } from "@/developer/preflight-panel";
 import { cn } from "@/lib/utils";
-
-interface Manifest {
-  id?: string;
-  name?: string;
-  version?: string;
-  versionCode?: number;
-  license?: string;
-  permissions?: string[];
-  minAppVersion?: number;
-}
-
-interface Unpacked {
-  files: Record<string, Uint8Array>;
-  manifest: Manifest;
-}
 
 function nextVersionCode(ext: DevExtension): number {
   return Math.max(0, ...ext.versions.map((version) => version.version_code)) + 1;
@@ -46,23 +33,6 @@ function bumpPatch(version?: string): string {
   while (parts.length < 3) parts.push(0);
   parts[parts.length - 1] += 1;
   return parts.join(".");
-}
-
-function unpackPackage(bytes: Uint8Array): Unpacked | null {
-  try {
-    const raw = unpack(bytes);
-    const files = Object.fromEntries(
-      Object.entries(raw).filter(([path]) => !path.endsWith("/")),
-    );
-    const key =
-      Object.keys(files).find((name) => name === "manifest.json") ??
-      Object.keys(files).find((name) => name.endsWith("/manifest.json"));
-    if (!key) return null;
-    const manifest = JSON.parse(new TextDecoder().decode(files[key])) as Manifest;
-    return { files, manifest };
-  } catch {
-    return null;
-  }
 }
 
 const INPUT_CLASS =
@@ -80,22 +50,23 @@ export function ReleaseScreen({
   onEditListing: () => void;
 }) {
   const latest = latestVersion(ext) as DevVersion | undefined;
+  const approved = newestApproved(ext.versions);
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [bytes, setBytes] = useState<Uint8Array | null>(null);
-  const [files, setFiles] = useState<Record<string, Uint8Array> | null>(null);
-  const [manifest, setManifest] = useState<Manifest | null>(null);
+  const inspector = useRef<Worker | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [audit, setAudit] = useState<PackageAudit | null>(null);
+  const manifest = audit?.manifest;
   const [version, setVersion] = useState("");
   const [versionCode, setVersionCode] = useState(String(nextVersionCode(ext)));
   const [changelog, setChangelog] = useState("");
   const [permissions, setPermissions] = useState<string[]>(latest?.permissions || []);
   const [minAppVersion, setMinAppVersion] = useState(String(latest?.min_app_version ?? 0));
-  const [busy, setBusy] = useState(false);
-  const [stage, setStage] = useState("");
-  const [error, setError] = useState("");
   const [dragging, setDragging] = useState(false);
 
   const suggestedCode = nextVersionCode(ext);
+  const { busy, interrupted, stage, error, setError, submit: send } = useReleaseUpload(ext, true, suggestedCode);
 
   useEffect(() => {
     setVersion(bumpPatch(latest?.version));
@@ -105,57 +76,79 @@ export function ReleaseScreen({
     setMinAppVersion(String(latest?.min_app_version ?? 0));
     setFile(null);
     setBytes(null);
-    setFiles(null);
-    setManifest(null);
+    setAudit(null);
+    setChecking(false);
     setError("");
+    return () => {
+      inspector.current?.terminate();
+      inspector.current = null;
+    };
   }, [ext.ext_id, latest?.version, latest?.version_code, suggestedCode]);
 
-  async function pick(next: File | undefined) {
-    if (!next) return;
+  function pick(next: File | undefined) {
+    if (!next || busy || interrupted) return;
+    inspector.current?.terminate();
+    inspector.current = null;
     setError("");
-    if (next.size > 20 * 1024 * 1024) {
-      setError("The package must be under 20 MB.");
+    setChecking(false);
+    setBytes(null);
+    setFile(null);
+    setAudit(null);
+    if (next.size > 20 * 1024 * 1024 || !next.size) {
+      setError("Choose a nonempty package up to 20 MiB.");
       return;
     }
-    const data = new Uint8Array(await next.arrayBuffer());
-    const unpacked = unpackPackage(data);
-    if (!unpacked) {
-      setError("No manifest.json in this zip. A .kodaext package needs one in the root.");
-      return;
+    setChecking(true);
+    function failed() {
+      inspector.current?.terminate();
+      inspector.current = null;
+      setChecking(false);
+      setError("The package check could not start. Reload the page and try again.");
     }
-    const parsed = unpacked.manifest;
-    if (parsed.id && parsed.id !== ext.ext_id) {
-      setError(`This package is for ${parsed.id}, not ${ext.ext_id}.`);
-      return;
+    try {
+      const worker = new Worker(new URL("./release-check.worker.ts", import.meta.url), { type: "module" });
+      inspector.current = worker;
+      worker.onerror = worker.onmessageerror = () => {
+        if (inspector.current === worker) failed();
+      };
+      worker.onmessage = ({ data }: MessageEvent<InspectionResult>) => {
+        if (inspector.current !== worker) return;
+        inspector.current = null;
+        worker.terminate();
+        setChecking(false);
+        if ("error" in data) {
+          setError(data.error);
+          return;
+        }
+        const parsed = data.audit.manifest!;
+        setFile(next);
+        setBytes(data.bytes);
+        setAudit(data.audit);
+        setVersion(parsed.version || bumpPatch(latest?.version));
+        setVersionCode(String(Math.max(suggestedCode, parsed.versionCode || suggestedCode)));
+        setPermissions(parsed.permissions.filter(p => PERMISSIONS.includes(p as (typeof PERMISSIONS)[number])));
+        setMinAppVersion(String(parsed.minAppVersion || 0));
+      };
+      worker.postMessage({ file: next, extension: ext });
+    } catch {
+      failed();
     }
-    const manifestCode = Number(parsed.versionCode || 0);
-    setFile(next);
-    setBytes(data);
-    setFiles(unpacked.files);
-    setManifest(parsed);
-    setVersion(parsed.version || bumpPatch(latest?.version));
-    setVersionCode(String(Math.max(suggestedCode, manifestCode || suggestedCode)));
-    setPermissions(
-      Array.isArray(parsed.permissions)
-        ? parsed.permissions.filter((permission) => PERMISSIONS.includes(permission as (typeof PERMISSIONS)[number]))
-        : [],
-    );
-    setMinAppVersion(String(Number(parsed.minAppVersion || 0)));
   }
 
   const report = useMemo(() => {
-    if (!files) return null;
-    return runPreflight(ext, files, {
+    if (!audit) return null;
+    return reviewPackage(audit, {
       version: version.trim(),
       versionCode: parseInt(versionCode, 10) || 0,
       changelog,
       permissions,
       minAppVersion: Math.max(0, parseInt(minAppVersion, 10) || 0),
     });
-  }, [files, ext, version, versionCode, changelog, permissions, minAppVersion]);
+  }, [audit, version, versionCode, changelog, permissions, minAppVersion]);
 
   async function submit() {
-    if (!bytes || !file) {
+    if (busy || checking) return;
+    if (!bytes || !file || !report) {
       setError("Pick the .kodaext package first.");
       return;
     }
@@ -174,28 +167,20 @@ export function ReleaseScreen({
       );
       return;
     }
-    if (report && !report.ok) {
+    if (!report.ok) {
       setError(`Fix the ${report.fails} blocking check${report.fails === 1 ? "" : "s"} before sending the release.`);
       return;
     }
-    setBusy(true);
-    setError("");
-    try {
-      setStage("Uploading the package...");
-      await publishVersion(ext, bytes, {
-        version: version.trim(),
-        versionCode: code,
-        changelog: changelog.trim(),
-        permissions,
-        minAppVersion: Math.max(0, parseInt(minAppVersion, 10) || 0),
-      });
+    const sent = await send(() => bytes, {
+      version: version.trim(),
+      versionCode: code,
+      changelog: changelog.trim(),
+      permissions,
+      minAppVersion: Math.max(0, parseInt(minAppVersion, 10) || 0),
+    });
+    if (sent) {
       onPublished();
       onBack();
-    } catch (err) {
-      setError(publishErrorText(err));
-    } finally {
-      setBusy(false);
-      setStage("");
     }
   }
 
@@ -205,7 +190,8 @@ export function ReleaseScreen({
         <div>
           <button
             type="button"
-            onClick={onBack}
+            disabled={busy}
+            onClick={() => { if (interrupted) onPublished(); onBack(); }}
             className="inline-flex items-center gap-1.5 text-xs text-zinc-500 transition-colors hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white"
           >
             <ArrowLeft className="size-3.5" /> All releases
@@ -221,15 +207,17 @@ export function ReleaseScreen({
         <span className="font-mono text-xs text-zinc-500">{formatDate(latest?.created_at)}</span>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
-        <div className="min-w-0 space-y-6">
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6 [overflow-wrap:anywhere] lg:grid-cols-[minmax(0,1fr)_300px]">
+        <fieldset disabled={busy || !!interrupted} className="min-w-0 space-y-6">
           <div className="resend-glass-panel rounded-2xl p-6">
             <h2 className="font-display text-sm font-medium text-zinc-950 dark:text-white">Package</h2>
             <p className="mt-0.5 text-xs text-zinc-600 dark:text-zinc-400">
-              A .kodaext archive with manifest.json at the root. Max 20 MB.
+              A .kodaext archive with manifest.json at the root. Maximum 20 MiB.
             </p>
             <button
               type="button"
+              disabled={busy}
+              aria-busy={checking}
               onClick={() => input.current?.click()}
               onDragOver={(event) => {
                 event.preventDefault();
@@ -239,30 +227,30 @@ export function ReleaseScreen({
               onDrop={(event) => {
                 event.preventDefault();
                 setDragging(false);
-                void pick(event.dataTransfer.files?.[0]);
+                pick(event.dataTransfer.files?.[0]);
               }}
               className={cn(
-                "mt-4 flex w-full items-center gap-4 rounded-xl border border-dashed p-6 text-left transition-colors",
+                "mt-4 flex w-full items-center gap-3 rounded-xl border border-dashed p-3 text-left transition-colors sm:gap-4 sm:p-6",
                 dragging
                   ? "border-brand bg-brand/10"
                   : "border-zinc-300 hover:bg-black/[0.02] dark:border-white/[0.12] dark:hover:bg-white/[0.03]",
               )}
             >
-              <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-zinc-100 text-zinc-700 dark:bg-white/[0.06] dark:text-zinc-200">
+              <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-zinc-100 sm:size-12 text-zinc-700 dark:bg-white/[0.06] dark:text-zinc-200">
                 {file ? <FileArchive className="size-6" /> : <UploadCloud className="size-6" />}
               </div>
               <div className="min-w-0 flex-1">
-                <p className="truncate font-display text-sm font-medium text-zinc-950 dark:text-white">
-                  {file ? file.name : "Drop the .kodaext file here"}
+                <p className="font-display text-sm font-medium text-zinc-950 [overflow-wrap:anywhere] dark:text-white">
+                  {checking ? "Checking package…" : file ? file.name : "Drop the .kodaext file here"}
                 </p>
                 <p className="mt-0.5 font-mono text-xs text-zinc-500">
                   {file
-                    ? `${formatBytes(file.size)} · ${files ? Object.keys(files).length : 0} files · versionCode ${manifest?.versionCode ?? "?"}`
-                    : "or click to choose a file"}
+                    ? `${formatBytes(file.size)}   ${audit?.count ?? 0} files`
+                    : "or choose a file"}
                 </p>
               </div>
               {file ? (
-                <span className="inline-flex shrink-0 items-center gap-1.5 font-mono text-[11px] text-emerald-700 dark:text-emerald-400">
+                <span className="hidden shrink-0 items-center gap-1.5 font-mono text-[11px] text-emerald-700 sm:inline-flex dark:text-emerald-400">
                   <span className="size-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400" />
                   Loaded
                 </span>
@@ -273,11 +261,14 @@ export function ReleaseScreen({
               type="file"
               accept=".kodaext,.zip,application/zip"
               className="sr-only"
-              onChange={(event) => void pick(event.target.files?.[0])}
+              onChange={(event) => {
+                pick(event.target.files?.[0]);
+                event.target.value = "";
+              }}
             />
 
             {manifest ? (
-              <dl className="mt-4 grid gap-3 rounded-xl bg-zinc-100/80 p-3.5 text-xs dark:bg-white/[0.03] sm:grid-cols-2">
+              <dl className="mt-4 grid min-w-0 gap-3 rounded-xl bg-zinc-100/80 p-3.5 text-xs [overflow-wrap:anywhere] sm:grid-cols-2 dark:bg-white/[0.03]">
                 <div>
                   <dt className="text-zinc-500">Manifest id</dt>
                   <dd className="mt-0.5 font-mono text-zinc-900 dark:text-zinc-100">{manifest.id || "missing"}</dd>
@@ -295,7 +286,7 @@ export function ReleaseScreen({
                 <div>
                   <dt className="text-zinc-500">Permissions in package</dt>
                   <dd className="mt-0.5 font-mono text-zinc-900 dark:text-zinc-100">
-                    {manifest.permissions?.length ? manifest.permissions.join(", ") : "none"}
+                    {!manifest.permissionsValid ? "Invalid list" : manifest.permissions.length ? manifest.permissions.join(", ") : "none"}
                   </dd>
                 </div>
               </dl>
@@ -380,7 +371,7 @@ export function ReleaseScreen({
             <p className="mt-0.5 text-xs text-zinc-600 dark:text-zinc-400">
               Written to the release and compared against manifest.json.
             </p>
-            <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <div className="mt-4 grid grid-cols-1 gap-2 min-[440px]:grid-cols-2 sm:grid-cols-3">
               {PERMISSIONS.map((permission) => (
                 <label
                   key={permission}
@@ -398,7 +389,7 @@ export function ReleaseScreen({
                 </label>
               ))}
             </div>
-            {manifest && Array.isArray(manifest.permissions) ? (
+            {manifest && manifest.permissionsValid ? (
               <p className="mt-3 text-xs text-zinc-500">
                 Package manifest:{" "}
                 <span className="font-mono text-zinc-700 dark:text-zinc-300">
@@ -408,6 +399,18 @@ export function ReleaseScreen({
             ) : null}
           </div>
 
+          {file && manifest && approved && (
+            <section aria-label="Package comparison" className="resend-glass-panel min-w-0 rounded-2xl p-5 text-zinc-950 dark:text-zinc-100">
+              <h2 className="font-display text-base font-medium">Changes since {approved.version}</h2>
+              <p className="mt-1 text-xs leading-5 text-zinc-500 dark:text-zinc-400">
+                Last approved release compared with the selected package.
+              </p>
+              <ReleaseChanges before={approved} after={{
+                file_size: file.size, permissions: manifest.permissionsValid ? manifest.permissions : null,
+                min_app_version: manifest.minAppVersion,
+              }} />
+            </section>
+          )}
           {report ? <PreflightPanel report={report} /> : null}
 
           <div className="resend-glass-panel rounded-2xl p-6">
@@ -455,7 +458,7 @@ export function ReleaseScreen({
               </button>
             </div>
           </div>
-        </div>
+        </fieldset>
 
         <div className="space-y-4 lg:sticky lg:top-24 lg:self-start">
           <div className="resend-glass-panel rounded-2xl p-5">
@@ -496,30 +499,30 @@ export function ReleaseScreen({
               <span>
                 {report
                   ? `${report.passes} passed · ${report.warns} warnings · ${report.fails} blocking`
-                  : "Checks run once a package is loaded."}
+                  : checking ? "Checking package on this device…" : "Checks run once a package is loaded."}
               </span>
             </div>
 
             <button
               type="button"
               onClick={() => void submit()}
-              disabled={busy || !file}
+              disabled={busy || checking || !file || !report?.ok}
               className="koda-btn-black mt-4 h-10 w-full px-4 text-xs disabled:opacity-45"
             >
               {busy ? <Loader2 className="size-4 animate-spin" /> : <UploadCloud className="size-4" />}
-              Send to review
+              {interrupted ? `Retry ${interrupted.step}` : "Send to review"}
             </button>
             <button
               type="button"
-              onClick={onBack}
+              onClick={() => { if (interrupted) onPublished(); onBack(); }}
               disabled={busy}
               className="koda-btn-pill mt-2 h-9 w-full px-4 text-xs disabled:opacity-45"
             >
-              Cancel
+              {interrupted ? "Check releases" : "Cancel"}
             </button>
 
             {stage ? (
-              <p className="mt-3 flex items-center gap-2 text-xs text-zinc-500">
+              <p role="status" className="mt-3 flex items-center gap-2 text-xs text-zinc-500">
                 <Loader2 className="size-3.5 animate-spin" /> {stage}
               </p>
             ) : null}
@@ -528,7 +531,7 @@ export function ReleaseScreen({
           <div className="flex items-start gap-2.5 rounded-2xl border border-dashed border-zinc-200 p-3.5 text-xs leading-5 text-zinc-500 dark:border-white/[0.1] dark:text-zinc-400">
             <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
             <span>
-              After sending, the release stays PENDING until reviewed. Store downloads keep serving the current approved version.
+              The uploaded package must pass verification before review. Store downloads keep serving the current approved version.
             </span>
           </div>
 

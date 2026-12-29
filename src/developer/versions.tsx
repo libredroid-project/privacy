@@ -1,6 +1,8 @@
 import { ListingAction } from "./management";
-import { useState } from "react";
-import { AlertCircle, Check, Copy, Loader2, Plus, ShieldAlert, Undo2 } from "lucide-react";
+import { lazy, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
+import { SectionLoader } from "@/components/section-loader";
+import { AlertCircle, Check, ChevronDown, Columns2, Copy, Loader2, Plus, ShieldAlert, Undo2 } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -16,16 +18,22 @@ import type { DevExtension, DevVersion } from "@/developer/types";
 import { formatBytes, formatDateTime, latestVersion, pendingVersion, statusDotClasses } from "@/developer/types";
 import { cn } from "@/lib/utils";
 
+const CompareReleases = lazy(() => import("./compare-releases").then(m => ({ default: m.CompareReleases })));
+
 function CopyButton({ value }: { value: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <button
       type="button"
       className="inline-flex items-center gap-1 font-mono text-[11px] text-zinc-500 transition-colors hover:text-zinc-950 dark:hover:text-white"
-      onClick={() => {
-        void navigator.clipboard?.writeText(value);
-        setCopied(true);
-        window.setTimeout(() => setCopied(false), 1500);
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(value);
+          setCopied(true);
+          window.setTimeout(() => setCopied(false), 1500);
+        } catch {
+          toast.error("Clipboard unavailable. Select the digest to copy it.");
+        }
       }}
     >
       {copied ? <Check className="size-3 text-emerald-500" /> : <Copy className="size-3" />}
@@ -34,41 +42,38 @@ function CopyButton({ value }: { value: string }) {
   );
 }
 
-function VersionRow({ version }: { version: DevVersion }) {
-  const [open, setOpen] = useState(false);
+function VersionRow({ version, selected }: { version: DevVersion; selected: boolean }) {
+  const [open, setOpen] = useState(selected);
+  const control = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!selected) return;
+    control.current?.focus({ preventScroll: true });
+    control.current?.scrollIntoView({ block: "start" });
+  }, [selected]);
   const tone = statusDotClasses(version.status);
+  const id = "release-" + version.version_code;
   return (
-    <>
-      <tr
-        className="cursor-pointer border-t border-zinc-200/70 transition-colors hover:bg-black/[0.025] dark:border-white/[0.06] dark:hover:bg-white/[0.03]"
-        onClick={() => setOpen((value) => !value)}
-      >
-        <td className="py-3.5 pr-4 font-mono text-xs text-zinc-900 tabular dark:text-zinc-100">
-          {version.version}
-          <span className="ml-2 text-zinc-500">({version.version_code})</span>
-        </td>
-        <td className="py-3.5 pr-4">
-          <span className={cn("inline-flex items-center gap-1.5 font-mono text-[11px] font-medium", tone.text)}>
-            <span className={cn("size-1.5 rounded-full", tone.dot)} />
-            {version.status}
-          </span>
-        </td>
-        <td className="py-3.5 pr-4 font-mono text-xs tabular-nums text-zinc-500">
+    <li className="min-w-0 border-t border-zinc-200/70 dark:border-white/[0.06]">
+      <button ref={control} type="button" aria-expanded={open} aria-controls={open ? id : undefined}
+        aria-label={`Release ${version.version}, build ${version.version_code}, ${version.status.toLowerCase()}`}
+        className="grid w-full min-w-0 scroll-mt-20 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1 rounded-lg py-3.5 text-left text-xs transition-colors hover:bg-black/[0.025] focus-visible:outline-2 sm:grid-cols-[minmax(0,1fr)_7rem_5rem_minmax(0,1fr)_auto] dark:hover:bg-white/[0.03]"
+        onClick={() => setOpen(value => !value)}>
+        <span className="min-w-0 font-mono break-all text-zinc-900 dark:text-zinc-100">
+          {version.version} <span className="ml-1 text-zinc-500">({version.version_code})</span>
+        </span>
+        <span className={cn("inline-flex items-center gap-1.5 font-mono text-[11px] font-medium", tone.text)}>
+          <span className={cn("size-1.5 rounded-full", tone.dot)} />{version.status}
+        </span>
+        <span className="col-start-2 row-start-2 font-mono tabular-nums text-zinc-500 sm:col-auto sm:row-auto dark:text-zinc-400">
           {formatBytes(version.file_size)}
-        </td>
-        <td className="py-3.5 pr-4 font-mono text-xs tabular-nums text-zinc-500">
+        </span>
+        <span className="col-start-1 row-start-2 text-zinc-500 sm:col-auto sm:row-auto dark:text-zinc-400">
           {formatDateTime(version.created_at)}
-        </td>
-        <td className="max-w-[280px] py-3.5 pr-4">
-          <p className="truncate text-xs text-zinc-600 dark:text-zinc-400">{version.changelog || "-"}</p>
-        </td>
-        <td className="py-3.5 text-right font-mono text-[11px] text-zinc-500">
-          {open ? "Hide" : "Details"}
-        </td>
-      </tr>
-      {open ? (
-        <tr className="border-t border-zinc-200/70 bg-zinc-50/70 dark:border-white/[0.06] dark:bg-white/[0.02]">
-          <td colSpan={6} className="px-3 py-4">
+        </span>
+        <ChevronDown aria-hidden className={cn("col-start-3 row-span-2 row-start-1 size-4 text-zinc-500 motion-safe:transition-transform sm:col-auto sm:row-auto", open && "rotate-180")} />
+      </button>
+      {open && (
+        <div id={id} className="mb-3 min-w-0 rounded-xl bg-zinc-50 p-4 [overflow-wrap:anywhere] dark:bg-white/[0.035]">
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1">
                 <p className="font-mono text-[10.5px] font-medium tracking-[0.06em] text-zinc-500 uppercase">
@@ -82,16 +87,16 @@ function VersionRow({ version }: { version: DevVersion }) {
                 <p>
                   <span className="text-zinc-500">Permissions:</span>{" "}
                   <span className="font-mono">
-                    {version.permissions?.length ? version.permissions.join(", ") : "none"}
+                    {version.permissions == null ? "unknown" : version.permissions.join(", ") || "none"}
                   </span>
                 </p>
                 <p>
                   <span className="text-zinc-500">Min app version:</span>{" "}
-                  <span className="font-mono">{version.min_app_version || 0}</span>
+                  <span className="font-mono">{version.min_app_version ?? "unknown"}</span>
                 </p>
                 <p className="flex items-center gap-2">
                   <span className="text-zinc-500">SHA-256:</span>
-                  <span className="truncate font-mono">{version.sha256 || "-"}</span>
+                  <span className="min-w-0 truncate font-mono select-all" title={version.sha256 || undefined}>{version.sha256 || "-"}</span>
                   {version.sha256 ? <CopyButton value={version.sha256} /> : null}
                 </p>
                 <p>
@@ -125,20 +130,21 @@ function VersionRow({ version }: { version: DevVersion }) {
                 {version.review_note}
               </p>
             ) : null}
-          </td>
-        </tr>
-      ) : null}
-    </>
+        </div>
+      )}
+    </li>
   );
 }
 
 export function VersionsPanel({
   ext,
+  versionCode,
   onChanged,
   onEditCode,
   onNewRelease,
 }: {
   ext: DevExtension;
+  versionCode?: number;
   onChanged: () => void;
   onEditCode: () => void;
   onNewRelease: () => void;
@@ -149,6 +155,9 @@ export function VersionsPanel({
 
   const latest = latestVersion(ext);
   const pending = pendingVersion(ext);
+  const [comparing, setComparing] = useState(false);
+  const compareButton = useRef<HTMLButtonElement>(null);
+  const versions = useMemo(() => [...ext.versions].sort((a, b) => b.version_code - a.version_code), [ext.versions]);
 
   async function withdraw() {
     setBusy(true);
@@ -169,7 +178,15 @@ export function VersionsPanel({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
+      {comparing && versions.length >= 2 && (
+        <SectionLoader label="the comparison">
+          <CompareReleases versions={versions} onClose={() => {
+            setComparing(false);
+            compareButton.current?.focus();
+          }} />
+        </SectionLoader>
+      )}
       {ext.review_note ? (
         <div
           className={cn(
@@ -203,12 +220,19 @@ export function VersionsPanel({
               Every version of {ext.name}. Each new release goes through review.
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className={cn("grid w-full grid-cols-2 items-center gap-2 sm:flex sm:w-auto", comparing && "grid-cols-1")}>
+            {versions.length >= 2 && (
+              <button type="button" ref={compareButton} aria-expanded={comparing}
+                className="koda-btn-pill h-11 px-2 text-xs sm:px-3 sm:h-9"
+                onClick={() => setComparing(value => !value)}>
+                <Columns2 className="size-3.5" /> {comparing ? "Hide comparison" : "Compare"}
+              </button>
+            )}
             <button
               type="button"
               onClick={onEditCode}
               disabled={!latest}
-              className="koda-btn-pill h-8 px-3.5 text-xs disabled:opacity-45"
+              className="koda-btn-pill h-11 px-2 text-xs sm:px-3 disabled:opacity-45 sm:h-9"
             >
               Edit package
             </button>
@@ -216,8 +240,8 @@ export function VersionsPanel({
               type="button"
               onClick={onNewRelease}
               disabled={Boolean(pending)}
-              title={pending ? "A version is already in review" : undefined}
-              className="koda-btn-black h-8 px-3.5 text-xs disabled:opacity-45"
+              title={pending ? "A submission is already pending" : undefined}
+              className={cn("koda-btn-black h-11 px-2 text-xs disabled:opacity-45 sm:h-9 sm:px-3", versions.length >= 2 && !comparing && "col-span-2")}
             >
               <Plus className="size-3.5" />
               New release
@@ -227,7 +251,19 @@ export function VersionsPanel({
 
         {pending && (
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-200 p-3 text-sm dark:border-white/10">
-            <span>v{pending.version} ({pending.version_code}) is waiting for review.</span>
+            <div className="min-w-0 flex-1 basis-52 [overflow-wrap:anywhere]">
+              {pending.verified_at === null ? (
+                <>
+                  <span>v{pending.version} ({pending.version_code}) has not finished verification.</span>
+                  <p className="mt-1 text-xs leading-5 text-zinc-500 dark:text-zinc-400">
+                    If the upload stopped, retry in the original tab. Cancel the submission to release the review slot.
+                  </p>
+                  <button type="button" className="koda-btn-pill mt-2 h-9 px-3 text-xs" onClick={onChanged}>
+                    Refresh status
+                  </button>
+                </>
+              ) : <span>v{pending.version} ({pending.version_code}) is waiting for review.</span>}
+            </div>
             <ListingAction ext={ext} action="cancel" version={pending} onChanged={onChanged} />
           </div>
         )}
@@ -237,24 +273,13 @@ export function VersionsPanel({
             No release yet.
           </p>
         ) : (
-          <div className="mt-5 overflow-x-auto">
-            <table className="w-full min-w-[680px] text-left text-sm">
-              <thead>
-                <tr className="font-mono text-[10.5px] font-medium tracking-[0.06em] text-zinc-500 uppercase">
-                  <th className="pb-2.5 pr-4 font-medium">Version</th>
-                  <th className="pb-2.5 pr-4 font-medium">Status</th>
-                  <th className="pb-2.5 pr-4 font-medium">Size</th>
-                  <th className="pb-2.5 pr-4 font-medium">Uploaded</th>
-                  <th className="pb-2.5 pr-4 font-medium">Changelog</th>
-                  <th className="pb-2.5 text-right font-medium" />
-                </tr>
-              </thead>
-              <tbody>
-                {ext.versions.map((version) => (
-                  <VersionRow key={version.version_code} version={version} />
-                ))}
-              </tbody>
-            </table>
+          <div className="mt-5">
+            <div aria-hidden className="hidden grid-cols-[minmax(0,1fr)_7rem_5rem_minmax(0,1fr)_auto] gap-x-3 pb-2.5 font-mono text-[10.5px] font-medium tracking-[0.06em] text-zinc-500 uppercase sm:grid">
+              <span>Version</span><span>Status</span><span>Size</span><span>Uploaded</span><span className="w-4" />
+            </div>
+            <ul aria-label="Release history">
+              {versions.map(version => <VersionRow key={version.version_code} version={version} selected={version.version_code === versionCode} />)}
+            </ul>
           </div>
         )}
 

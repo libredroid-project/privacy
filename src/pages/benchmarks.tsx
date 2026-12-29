@@ -1,7 +1,8 @@
 import "./benchmarks.css";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDownToLine,
+  Columns2,
   BarChart3,
   ChevronDown,
   Pause,
@@ -19,19 +20,23 @@ import { replay } from "@/lib/benchmark-replays";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
+import { SectionLoader } from "@/components/section-loader";
+import loaders from "virtual:benchmark-names";
+import { resolveNames, type DeviceNames } from "@/lib/benchmark-names";
 import { publicApi } from "@/lib/public-api";
 import {
   benchmarkVersion,
+  validBoard,
   stableStage,
   modelLabels,
   metricLabel,
   diagnostics,
   isProbe,
-  measurement,
-  formatted,
+  lowerWins,
+  searchModels,
+  comparisonSelection,
   type Diagnostic,
-  ranking,
+  rankModels,
   sortKeys,
   type Board,
   type ModelStats,
@@ -40,72 +45,10 @@ import {
 
 const panel = "resend-glass-panel rounded-3xl";
 const deviceKeys = Object.keys(diagnostics) as Diagnostic[];
-const select = "h-10 max-w-full rounded-full border-0 bg-zinc-900 px-4 text-sm text-zinc-200";
+const select = "h-10 min-w-0 max-w-full rounded-full border-0 bg-zinc-900 px-2.5 text-sm text-zinc-200 sm:px-3";
 const seconds = (ms: number) => (ms / 1000).toFixed(2) + " s";
-function compareRows(rows: ModelStats[], labels: Map<string, string>) {
-  const maxScore = Math.max(1, ...rows.map((row) => row.score));
-  const metrics: [string, (r: ModelStats) => string][] = [
-    ["Devices", (r) => String(r.devices)],
-    ["Score", (r) => r.score.toLocaleString()],
-    ["Stable clients", (r) => r.capacity.toLocaleString()],
-    ["Ticks / s", (r) => (r.tps100 / 100).toFixed(2)],
-    ["Mean tick", (r) => (r.avg10 / 10).toFixed(1) + " ms"],
-    ["Worst p95", (r) => (r.p95_10 / 10).toFixed(1) + " ms"],
-    ["World start", (r) => seconds(r.boot_ms)],
-    ["Full save", (r) => seconds(r.save_ms)],
-  ];
-  metrics.push(
-    ["Device tests", (r) => String(r.measured ?? 0)],
-    ["GPU tests", (r) => String(r.rendered ?? 0)],
-  );
-  for (const key of deviceKeys) metrics.push([diagnostics[key][0], (r) => formatted(r, key)]);
-  return (
-    <div className="overflow-auto">
-      <div className="my-4 space-y-3">
-        {rows.map((r, i) => (
-          <div key={r.model}>
-            <div className="mb-1 flex justify-between gap-3 text-xs">
-              <span className="break-words" title={r.model}>{labels.get(r.model)}</span>
-              <strong className="shrink-0">{r.score.toLocaleString()} pts</strong>
-            </div>
-            <div className="h-2 overflow-hidden rounded-full bg-white/10">
-              <div
-                className={"h-full rounded-full " + ["bg-blue-400", "bg-emerald-400", "bg-violet-400"][i]}
-                style={{ width: (r.score / maxScore) * 100 + "%" }}
-              />
-            </div>
-          </div>
-        ))}
-      </div>
-      <table className="w-full text-left text-sm tabular-nums">
-        <thead>
-          <tr>
-            <th className="pb-3 pr-4 text-zinc-500">Median</th>
-            {rows.map((r) => (
-              <th className="min-w-28 break-words pb-3 pr-3" key={r.model}>
-                {labels.get(r.model)}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {metrics.map(([key, format]) => (
-            <tr key={key} className="border-t border-white/[.07]">
-              <th scope="row" className="whitespace-nowrap py-3 pr-4 font-normal text-zinc-400">
-                {key}
-              </th>
-              {rows.map((r) => (
-                <td className="pr-3" key={r.model}>
-                  {format(r)}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
+const ModelComparison = lazy(() => import("./benchmark-comparison"));
+const pageSize = 25;
 
 function Replay() {
   const steps = replay;
@@ -300,8 +243,8 @@ export function Benchmarks() {
     const root = page.current!;
     const header = root.querySelector("header")!;
     // Android links directly to the board. The browser may have tried the fragment before React mounted.
-    if (location.hash === "#rankings" || location.hash === "#run") {
-      document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: "instant" });
+    if (location.hash === "#rankings" || location.hash === "#run" || location.hash === "#comparison") {
+      document.getElementById(location.hash === "#comparison" ? "rankings" : location.hash.slice(1))?.scrollIntoView({ behavior: "instant" });
     }
     let anchor = Math.max(0, window.scrollY);
     const followScroll = () => {
@@ -324,6 +267,24 @@ export function Benchmarks() {
   const [minimum, setMinimum] = useState(1);
   const [sort, setSort] = useState<SortKey>("score");
   const [selected, setSelected] = useState<string[]>([]);
+  const [names, setNames] = useState<DeviceNames>({});
+  const [clients, setClients] = useState("");
+  const [limit, setLimit] = useState(pageSize);
+  const [comparing, setComparing] = useState(false);
+  const shared = useRef(location.hash === "#comparison");
+  const focusComparison = useRef<HTMLButtonElement>(null);
+
+  function closeComparison() {
+    setComparing(false);
+    if (location.hash === "#comparison") {
+      const url = new URL(location.href);
+      url.searchParams.delete("compare");
+      url.hash = "rankings";
+      history.replaceState(history.state, "", url);
+    }
+    focusComparison.current?.focus({ preventScroll: true });
+  }
+
   useEffect(() => {
     const request = new AbortController();
     setLoading(true);
@@ -331,9 +292,20 @@ export function Benchmarks() {
     publicApi<Board>("/v1/benchmarks?suite=" + benchmarkVersion, { signal: request.signal })
       .then((data) => {
         if (request.signal.aborted) return;
-        if (data.suite !== benchmarkVersion || !Array.isArray(data.items)) throw Error("Unavailable");
+        if (!validBoard(data)) throw Error("Unavailable");
         setBoard(data);
-        setSelected((list) => list.filter((model) => data.items.some((item) => item.model === model)));
+        const codes = data.items.map(item => item.model);
+        if (shared.current) {
+          shared.current = false;
+          const linked = comparisonSelection(location.search, data.items);
+          setSelected(linked);
+          setComparing(linked.length > 0);
+        } else {
+          setSelected(list => list.filter(model => codes.includes(model)));
+        }
+        void resolveNames(codes, loaders).then(catalog => {
+          if (!request.signal.aborted) setNames(catalog);
+        });
       })
       .catch(() => {
         if (!request.signal.aborted) setFailed(true);
@@ -343,13 +315,20 @@ export function Benchmarks() {
       });
     return () => request.abort();
   }, [refresh]);
-  const rows = useMemo(
-    () => ranking(board?.items || [], search, minimum, sort),
-    [board, search, minimum, sort],
-  );
-  const maximum = rows.reduce((v, r) => Math.max(v, measurement(r, sort) ?? 0), 1);
-  const labels = useMemo(() => modelLabels(board?.items ?? []), [board]);
-  const chosen = (board?.items || []).filter((row) => selected.includes(row.model));
+  const ranked = useMemo(() => rankModels(board?.items ?? [], minimum, sort), [board, minimum, sort]);
+  const labels = useMemo(() => modelLabels(board?.items ?? [], names), [board, names]);
+  const rows = useMemo(() => searchModels(ranked, labels, search, Number(clients)), [ranked, labels, search, clients]);
+  const maximum = Math.max(1, ranked.at(-1)?.value ?? 0, ranked[0]?.value ?? 0);
+  const chosen = useMemo(() => selected.map(model => board?.items.find(row => row.model === model))
+    .filter((row): row is ModelStats => !!row), [board, selected]);
+
+  function clearSearch() {
+    setSearch("");
+    setClients("");
+    setMinimum(1);
+    setLimit(pageSize);
+  }
+
   return (
     <div ref={page} className="benchmark-page flex min-h-svh flex-col bg-black text-zinc-100">
       <SiteHeader active="benchmarks" />
@@ -398,22 +377,31 @@ export function Benchmarks() {
           </button>
         </div>
         {!!board?.devices && (
-          <div className="mb-4 flex flex-wrap gap-2">
-            <div className="relative min-w-48 flex-1">
+          <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-[minmax(0,1fr)_8.75rem_9rem_10rem]">
+            <div className="relative col-span-2 min-w-0 sm:col-auto">
               <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-zinc-500" />
               <Input
                 aria-label="Search by name or model code"
                 className="h-10 rounded-full border-0 bg-white/[0.06] pl-10 text-sm text-white placeholder:text-zinc-500 focus-visible:ring-1 focus-visible:ring-white/20"
                 placeholder="Name or model code"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => { setSearch(e.target.value); setLimit(pageSize); }}
               />
             </div>
+            <label className="col-span-2 flex h-10 min-w-0 items-center gap-2 rounded-full bg-zinc-900 px-4 text-sm text-zinc-300 focus-within:ring-1 focus-within:ring-white/40 sm:col-auto sm:px-3">
+              <span className="sm:hidden">Minimum stable clients</span>
+              <span className="hidden sm:inline">Clients</span>
+              <input aria-label="Minimum stable clients" type="text" inputMode="numeric" pattern="[0-9]*"
+                placeholder="Min." className="h-8 min-w-0 flex-1 rounded px-1 text-right text-zinc-100 tabular-nums outline-none placeholder:text-zinc-400"
+                value={clients} onChange={(e) => {
+                  if (/^\d{0,5}$/.test(e.target.value)) { setClients(e.target.value); setLimit(pageSize); }
+                }} />
+            </label>
             <select
               className={select}
               aria-label="Minimum devices"
               value={minimum}
-              onChange={(e) => setMinimum(Number(e.target.value))}
+              onChange={(e) => { setMinimum(Number(e.target.value)); setLimit(pageSize); }}
             >
               <option value="1">All samples</option>
               <option value="3">3+ devices</option>
@@ -423,7 +411,7 @@ export function Benchmarks() {
               className={select}
               aria-label="Sort models"
               value={sort}
-              onChange={(e) => setSort(e.target.value as SortKey)}
+              onChange={(e) => { setSort(e.target.value as SortKey); setLimit(pageSize); }}
             >
               <optgroup label="Minecraft">
                 {Object.entries(sortKeys).map(([key, title]) => (
@@ -442,11 +430,16 @@ export function Benchmarks() {
             </select>
           </div>
         )}
-        {isProbe(sort) && (
-          <p className="mb-4 text-sm text-zinc-300">
-            {sort === "rtt" ? "Lower is better" : "Higher is better"} for {diagnostics[sort][0]}. Sample
-            filters count devices reporting this measurement.
-          </p>
+        {board && board.devices > 0 && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs leading-5 text-zinc-400">
+            <p aria-live="polite">
+              {rows.length} {rows.length === 1 ? "match" : "matches"}. {lowerWins(sort) ? "Lower" : "Higher"} is better.
+              {isProbe(sort) && " Counts only devices reporting this measurement."}
+            </p>
+            {(clients || search || minimum !== 1) && (
+              <button type="button" className="min-h-9 text-sm text-zinc-200 hover:underline" onClick={clearSearch}>Clear filters</button>
+            )}
+          </div>
         )}
         {failed && (
           <p className="mb-4 text-sm text-red-300" role="alert">
@@ -454,18 +447,13 @@ export function Benchmarks() {
             moment.
           </p>
         )}
-        {chosen.length > 0 && (
-          <section className={panel + " mb-5 p-5"}>
-            <div className="mb-4 flex items-center justify-between">
-              <h3>Compare up to three models</h3>
-              <Button variant="ghost" size="sm" onClick={() => setSelected([])}>
-                Clear
-              </Button>
-            </div>
-            {compareRows(chosen, labels)}
-          </section>
+        {comparing && chosen.length > 0 && (
+          <SectionLoader floating label="model comparison">
+            <ModelComparison rows={chosen} labels={labels} onClose={closeComparison}
+              onRemove={model => setSelected(list => list.filter(item => item !== model))} />
+          </SectionLoader>
         )}
-        <section className={panel + " overflow-hidden"} aria-live="polite">
+        <section className={panel + " overflow-hidden"} aria-label="Ranked models">
           {failed && !board ? null : loading && !board ? (
             <div className="flex justify-center gap-2 p-12">
               <Loader2 className="size-5 animate-spin" />
@@ -486,17 +474,17 @@ export function Benchmarks() {
           ) : board && !rows.length ? (
             <div className="p-10 text-center text-zinc-400">No models match these filters.</div>
           ) : (
-            rows.map((r, i) => (
+            rows.slice(0, limit).map(({ row: r, value, rank }) => (
               <div
                 key={r.model}
-                className="grid gap-4 border-b border-white/[.07] px-5 py-5 last:border-0 sm:grid-cols-[minmax(150px,1fr)_1fr_1.2fr_auto] sm:items-center"
+                className="grid min-w-0 grid-cols-[minmax(0,1fr)] items-center gap-3 border-b border-white/[.07] px-4 py-4 last:border-0 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] sm:gap-4 sm:px-5 lg:grid-cols-[minmax(150px,1.3fr)_1fr_1.2fr_auto]"
               >
-                <div className="flex items-center gap-3">
-                  <span className="font-mono text-xs text-zinc-500">{i + 1}</span>
-                  <div>
-                    <h3 className="break-words font-medium" title={r.model}>{labels.get(r.model)}</h3>
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="font-mono text-sm text-zinc-400" aria-label={`Rank ${rank}`}>{rank}</span>
+                  <div className="min-w-0">
+                    <h3 className="font-medium [overflow-wrap:anywhere]" title={r.model}>{labels.get(r.model)}</h3>
                     <p className="text-xs text-zinc-400">
-                      {r.capacity.toLocaleString()} stable clients across {r.devices}{" "}
+                      {r.capacity.toLocaleString()} stable {r.capacity === 1 ? "client" : "clients"} on {r.devices}{" "}
                       {r.devices === 1 ? "device" : "devices"}
                     </p>
                   </div>
@@ -512,7 +500,7 @@ export function Benchmarks() {
                     <div
                       className="h-full rounded-full bg-blue-400"
                       style={{
-                        width: ((measurement(r, sort) ?? 0) / maximum) * 100 + "%",
+                        width: (lowerWins(sort) ? ranked[0].value / value : value / maximum) * 100 + "%",
                       }}
                     />
                   </div>
@@ -525,10 +513,11 @@ export function Benchmarks() {
                     <span className="text-xs text-zinc-400">Save {seconds(r.save_ms)}</span>
                   </div>
                 </div>
-                <label className="flex cursor-pointer items-center gap-2 text-sm">
+                <label className="flex min-h-10 cursor-pointer items-center gap-2 text-sm has-disabled:cursor-default has-disabled:opacity-40">
                   <input
                     type="checkbox"
-                    className="accent-brand-ink"
+                    aria-label={`Compare ${labels.get(r.model)}`}
+                    className="size-4 accent-blue-400"
                     checked={selected.includes(r.model)}
                     disabled={selected.length >= 3 && !selected.includes(r.model)}
                     onChange={(e) =>
@@ -543,6 +532,22 @@ export function Benchmarks() {
             ))
           )}
         </section>
+        {rows.length > limit && (
+          <button type="button" className="koda-btn-pill mx-auto mt-4 flex min-h-11 px-5 text-sm" onClick={() => setLimit(count => count + pageSize)}>
+            Show {Math.min(pageSize, rows.length - limit)} more
+          </button>
+        )}
+        {chosen.length > 0 && (
+          <div className="sticky bottom-4 z-20 mx-auto mt-4 flex w-fit max-w-full items-center gap-1 rounded-full border border-white/10 bg-zinc-950 p-1.5 shadow-xl">
+            <button type="button" className="koda-btn-black h-11 min-w-0 px-4 text-sm" ref={focusComparison}
+              onClick={() => setComparing(true)}>
+              <Columns2 className="size-4 text-blue-300" />
+              {chosen.length > 1 ? `Compare ${chosen.length} models` : "View results"}
+            </button>
+            <button type="button" className="h-11 rounded-full px-3 text-sm text-zinc-300 hover:bg-white/10"
+              aria-label="Clear comparison" onClick={() => { setSelected([]); setComparing(false); }}>Clear</button>
+          </div>
+        )}
         <p className="mt-3 text-xs leading-5 text-zinc-400">
           Community submissions, one latest contribution per device. Each metric is the lower median for that
           model. A single device may appear. Scores are recalculated from self-reported measurements and have
@@ -564,8 +569,7 @@ export function Benchmarks() {
                   className="koda-btn-pill h-9 px-4 text-xs"
                   onClick={() => {
                     setSort(key);
-                    setSearch("");
-                    setMinimum(1);
+                    clearSearch();
                     document.querySelector("#rankings")?.scrollIntoView();
                   }}
                 >

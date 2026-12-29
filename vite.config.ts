@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin, type PreviewServer, type ViteDevServer } from "vite";
 import react from "@vitejs/plugin-react";
+import { groupNames } from "./src/lib/benchmark-names.ts";
 import tailwindcss from "@tailwindcss/vite";
 import {
   buildSeoHeadTags,
@@ -113,8 +114,34 @@ function vercelAnalytics(): Plugin {
   };
 }
 
+
+// Split the generated Play device catalog at build time. Small boards fetch only
+// the groups with matching model codes. No device ID is sent to a lookup service.
+function benchmarkNames(): Plugin {
+  const prefix = "virtual:benchmark-names";
+  const file = path.resolve(rootDir, "src/lib/benchmark-models.json");
+  return {
+    name: "benchmark-device-names",
+    resolveId(id) {
+      if (id === prefix || id.startsWith(prefix + "/")) return "\0" + id;
+    },
+    load(id) {
+      if (!id.startsWith("\0" + prefix)) return;
+      this.addWatchFile(file);
+      const groups = groupNames(JSON.parse(fs.readFileSync(file, "utf8")));
+      if (id === "\0" + prefix) {
+        const loaders = groups.map(({ first, last }, index) =>
+          `({first:${JSON.stringify(first)},last:${JSON.stringify(last)},load:()=>import("${prefix}/names-${index}")})`);
+        return "export default [" + loaders.join(",") + "]";
+      }
+      const group = Number(id.slice(id.lastIndexOf("-") + 1));
+      return "export default " + JSON.stringify(groups[group].entries);
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), seoMetadata(), cleanUrls(), vercelAnalytics()],
+  plugins: [react(), tailwindcss(), benchmarkNames(), seoMetadata(), cleanUrls(), vercelAnalytics()],
   resolve: {
     alias: {
       "@": path.resolve(rootDir, "./src"),

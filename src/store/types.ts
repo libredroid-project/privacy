@@ -6,7 +6,7 @@ export interface ExtensionVersion {
   changelog?: string;
   file_size?: number;
   sha256?: string;
-  min_app_version?: string;
+  min_app_version?: number;
 }
 
 export interface CatalogItem {
@@ -18,14 +18,14 @@ export interface CatalogItem {
   icon_url?: string;
   license?: string;
   downloads?: number;
-  latest_version?: { version: string };
+  latest_version?: ExtensionVersion;
+  screenshots?: string[];
 }
 
 export interface ExtensionDetail extends CatalogItem {
   description?: string;
   source_url?: string;
   homepage_url?: string;
-  screenshots?: string[];
   versions?: ExtensionVersion[];
 }
 

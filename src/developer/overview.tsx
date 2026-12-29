@@ -15,6 +15,7 @@ import {
   formatDateTime,
   latestVersion,
   pendingVersion,
+  reviewStatus,
 } from "@/developer/types";
 import { VerifyEmail } from "@/developer/verify-email";
 import { safeImageUrl } from "@/lib/security";
@@ -69,7 +70,7 @@ export function DeveloperOverview({
   onShowAccount: () => void;
 }) {
   const live = extensions.filter((ext) => ext.status === "APPROVED");
-  const inReview = extensions.filter((ext) => ext.status === "PENDING");
+  const inReview = extensions.filter((ext) => reviewStatus(ext) === "PENDING");
   const downloads = extensions.reduce((sum, ext) => sum + (ext.downloads || 0), 0);
   const pending = extensions
     .map((ext) => ({ ext, version: pendingVersion(ext) }))

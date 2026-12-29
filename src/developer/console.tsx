@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
   BarChart3,
@@ -39,6 +39,7 @@ import {
 } from "@/components/ui/sidebar";
 import { AnimatedSidebarNav, type AnimatedSidebarItem } from "@/components/animated-sidebar-nav";
 import { AnimatedSwitch } from "@/components/animated-switch";
+import { SectionLoader } from "@/components/section-loader";
 import { ErrorState } from "@/components/error-state";
 import { SiteFooter } from "@/components/site-footer";
 import type { DevExtension, DeveloperMe } from "@/developer/types";
@@ -50,19 +51,14 @@ import {
   formatDateTime,
   isEnded,
   latestVersion,
+  pendingVersion,
+  reviewStatus,
   statusDotClasses,
 } from "@/developer/types";
-import { DeveloperOverview } from "@/developer/overview";
 import { VerifyEmail } from "@/developer/verify-email";
 import { ListingAction, ExtensionTrash, type TrashedExtension } from "@/developer/management";
-import { ListingEditor } from "@/developer/listing-editor";
-import { VersionsPanel } from "@/developer/versions";
-import { DeveloperSupport } from "@/developer/support";
-import { DeveloperAnalytics } from "@/developer/analytics";
-import { ReleaseScreen } from "@/developer/release-screen";
-import { SubmitDialog } from "@/store/submit-dialog";
 import type { MyExtension } from "@/store/types";
-import { safeImageUrl } from "@/lib/security";
+import { ExtensionIcon } from "@/store/extension-icon";
 import { cn } from "@/lib/utils";
 
 type View = "trash" | "overview" | "extensions" | "releases" | "analytics" | "support" | "account";
@@ -73,6 +69,7 @@ interface ConsoleRoute {
   extId: string | null;
   tab: WorkspaceTab;
   release: boolean;
+  versionCode?: number;
 }
 
 const SIMPLE_VIEWS: View[] = ["trash", "releases", "analytics", "support", "account"];
@@ -84,13 +81,22 @@ function parseRoute(pathname: string): ConsoleRoute {
 
   if (rest[0] === "extensions") {
     if (!rest[1]) return { ...empty, view: "extensions" };
+    let extId: string;
+    try {
+      extId = decodeURIComponent(rest[1]);
+    } catch {
+      return { ...empty, view: "extensions" };
+    }
     const tabPart = rest[2] || "listing";
+    const version = new URLSearchParams(window.location.search).get("version");
     const tab: WorkspaceTab = tabPart === "code" ? "code" : tabPart === "releases" ? "releases" : "listing";
     return {
       view: "extensions",
-      extId: decodeURIComponent(rest[1]),
+      extId,
       tab,
       release: tab === "releases" && rest[3] === "new",
+      versionCode: tab === "releases" && !rest[3] && version && /^[1-9]\d{0,9}$/.test(version)
+        ? Number(version) : undefined,
     };
   }
   if (rest[0] && SIMPLE_VIEWS.includes(rest[0] as View)) {
@@ -104,21 +110,28 @@ function routePath(route: ConsoleRoute): string {
   if (route.view === "extensions") {
     if (!route.extId) return "/developer/extensions";
     const base = `/developer/extensions/${encodeURIComponent(route.extId)}/${route.tab}`;
-    return route.release ? `${base}/new` : base;
+    if (route.release) return `${base}/new`;
+    return route.tab === "releases" && route.versionCode ? `${base}?version=${route.versionCode}` : base;
   }
   return `/developer/${route.view}`;
 }
 
 function navigate(route: ConsoleRoute, replace = false) {
   const path = routePath(route);
-  if (window.location.pathname !== path) {
+  if (window.location.pathname + window.location.search !== path) {
     if (replace) window.history.replaceState({}, "", path);
     else window.history.pushState({}, "", path);
   }
   return route;
 }
 
-// CodeMirror + fflate are only needed when the editor tab is open
+const DeveloperOverview = lazy(() => import("@/developer/overview").then(m => ({ default: m.DeveloperOverview })));
+const ListingEditor = lazy(() => import("@/developer/listing-editor").then(m => ({ default: m.ListingEditor })));
+const VersionsPanel = lazy(() => import("@/developer/versions").then(m => ({ default: m.VersionsPanel })));
+const DeveloperSupport = lazy(() => import("@/developer/support").then(m => ({ default: m.DeveloperSupport })));
+const DeveloperAnalytics = lazy(() => import("@/developer/analytics").then(m => ({ default: m.DeveloperAnalytics })));
+const ReleaseScreen = lazy(() => import("@/developer/release-screen").then(m => ({ default: m.ReleaseScreen })));
+const SubmitDialog = lazy(() => import("@/store/submit-dialog").then(m => ({ default: m.SubmitDialog })));
 const CodeEditor = lazy(() =>
   import("@/developer/editor").then((module) => ({ default: module.CodeEditor })),
 );
@@ -180,14 +193,17 @@ function ExtensionList({
 
   const counts = useMemo(() => {
     const next: Record<string, number> = { all: extensions.length };
-    for (const ext of extensions) next[ext.status] = (next[ext.status] || 0) + 1;
+    for (const ext of extensions) {
+      const current = reviewStatus(ext);
+      next[current] = (next[current] || 0) + 1;
+    }
     return next;
   }, [extensions]);
 
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
     return extensions.filter((ext) => {
-      if (status !== "all" && ext.status !== status) return false;
+      if (status !== "all" && reviewStatus(ext) !== status) return false;
       if (!term) return true;
       return (
         ext.name.toLowerCase().includes(term) ||
@@ -247,73 +263,41 @@ function ExtensionList({
           ) : null}
         </div>
       ) : (
-        <div className="resend-glass-panel overflow-hidden rounded-2xl">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[720px] text-left text-sm">
-              <thead>
-                <tr className="border-b border-zinc-200/80 bg-zinc-50/80 font-mono text-[10.5px] font-medium tracking-[0.06em] text-zinc-500 uppercase dark:border-white/[0.06] dark:bg-white/[0.02]">
-                  <th className="px-5 py-3 font-medium">Extension</th>
-                  <th className="px-4 py-3 font-medium">Status</th>
-                  <th className="px-4 py-3 font-medium">Latest</th>
-                  <th className="px-4 py-3 font-medium">Downloads</th>
-                  <th className="px-4 py-3 font-medium">Updated</th>
-                  <th className="px-4 py-3" />
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-200/70 dark:divide-white/[0.06]">
-                {filtered.map((ext) => {
-                  const latest = latestVersion(ext);
-                  const iconSrc = safeImageUrl(ext.icon_url);
-                  const tone = displayStatusDotClasses(ext);
-                  return (
-                    <tr
-                      key={ext.ext_id}
-                      className="group cursor-pointer transition-colors hover:bg-black/[0.025] dark:hover:bg-white/[0.03]"
-                      onClick={() => onOpen(ext.ext_id)}
-                    >
-                      <td className="px-5 py-3.5">
-                        <div className="flex items-center gap-3">
-                          <div className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-zinc-100 font-display text-xs font-medium text-zinc-700 ring-1 ring-black/[0.06] dark:bg-white/[0.06] dark:text-white dark:ring-white/[0.08]">
-                            {iconSrc ? (
-                              <img src={iconSrc} alt="" className="size-full object-cover" />
-                            ) : (
-                              ext.name.charAt(0).toUpperCase()
-                            )}
-                          </div>
-                          <div className="min-w-0">
-                            <p className="truncate font-display text-sm font-medium text-zinc-950 dark:text-white">
-                              {ext.name}
-                            </p>
-                            <p className="truncate font-mono text-[11px] text-zinc-500">
-                              {ext.ext_id}
-                            </p>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <span className={cn("inline-flex items-center gap-1.5 font-mono text-[11px] font-medium", tone.text)}>
-                          <span className={cn("size-1.5 rounded-full", tone.dot)} />
-                          {displayStatus(ext)}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3.5 font-mono text-xs text-zinc-700 tabular dark:text-zinc-300">
-                        {latest ? `v${latest.version} (${latest.version_code})` : "-"}
-                      </td>
-                      <td className="px-4 py-3.5 font-mono text-xs text-zinc-500 tabular">
-                        {ext.downloads.toLocaleString()}
-                      </td>
-                      <td className="px-4 py-3.5 font-mono text-xs text-zinc-500 tabular">
-                        {formatDate(ext.updated_at)}
-                      </td>
-                      <td className="px-4 py-3.5 text-right">
-                        <ChevronRight className="ml-auto size-4 text-zinc-400 transition-transform group-hover:translate-x-0.5 group-hover:text-zinc-700 dark:text-zinc-600 dark:group-hover:text-zinc-300" />
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+        <div className="resend-glass-panel @container overflow-hidden rounded-2xl">
+          <div aria-hidden className="hidden grid-cols-[minmax(0,1.8fr)_7rem_1fr_6rem_6rem_1rem] gap-3 bg-zinc-50/80 px-5 py-3 font-mono text-[10.5px] tracking-wide text-zinc-500 uppercase @min-[690px]:grid dark:bg-white/[0.02]">
+            <span>Extension</span><span>Status</span><span>Latest</span><span>Downloads</span><span>Updated</span>
           </div>
+          <ul aria-label="Your extensions" className="divide-y divide-zinc-200/70 dark:divide-white/[0.06]">
+            {filtered.map(ext => {
+              const latest = latestVersion(ext);
+              const tone = displayStatusDotClasses(ext);
+              return (
+                <li key={ext.ext_id}>
+                  <button type="button" onClick={() => onOpen(ext.ext_id)}
+                    className="group grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2.5 px-4 py-4 text-left text-xs transition-colors hover:bg-black/[0.025] focus-visible:outline-2 focus-visible:-outline-offset-2 @min-[690px]:grid-cols-[minmax(0,1.8fr)_7rem_1fr_6rem_6rem_1rem] @min-[690px]:px-5 dark:hover:bg-white/[0.03]">
+                    <span className="flex min-w-0 items-center gap-3">
+                      <ExtensionIcon name={ext.name} url={ext.icon_url} size="size-9" />
+                      <span className="min-w-0">
+                        <span className="block truncate font-display text-sm font-medium text-zinc-950 dark:text-white">{ext.name}</span>
+                        <span className="block truncate font-mono text-[11px] text-zinc-500 dark:text-zinc-400">{ext.ext_id}</span>
+                      </span>
+                    </span>
+                    <span className={cn("inline-flex items-center gap-1.5 font-mono text-[11px] font-medium", tone.text)}>
+                      <span className={cn("size-1.5 rounded-full", tone.dot)} />{displayStatus(ext)}
+                    </span>
+                    <span className="font-mono break-all text-zinc-700 dark:text-zinc-300">
+                      {latest ? `v${latest.version} (${latest.version_code})` : "No releases"}
+                    </span>
+                    <span className="text-right font-mono tabular-nums text-zinc-500 @min-[690px]:text-left dark:text-zinc-400">
+                      {ext.downloads.toLocaleString()}<span className="font-sans @min-[690px]:hidden"> downloads</span>
+                    </span>
+                    <span className="text-zinc-500 dark:text-zinc-400"><span className="@min-[690px]:hidden">Updated </span>{formatDate(ext.updated_at)}</span>
+                    <ChevronRight className="ml-auto size-4 text-zinc-400 transition-transform group-hover:translate-x-0.5" aria-hidden />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
         </div>
       )}
     </div>
@@ -324,6 +308,7 @@ function Workspace({
   ext,
   tab,
   releaseOpen,
+  versionCode,
   onTab,
   onBack,
   onReleaseChange,
@@ -332,6 +317,7 @@ function Workspace({
   ext: DevExtension;
   tab: WorkspaceTab;
   releaseOpen: boolean;
+  versionCode?: number;
   onTab: (tab: WorkspaceTab) => void;
   onBack: () => void;
   onReleaseChange: (open: boolean) => void;
@@ -357,13 +343,7 @@ function Workspace({
         </button>
         <div className="mt-3 flex flex-wrap items-start justify-between gap-4">
           <div className="flex min-w-0 items-center gap-3.5">
-            <div className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-zinc-100 font-display text-base font-medium text-zinc-800 ring-1 ring-black/[0.07] dark:bg-white/[0.06] dark:text-white dark:ring-white/[0.09]">
-              {safeImageUrl(ext.icon_url) ? (
-                <img src={safeImageUrl(ext.icon_url)!} alt="" className="size-full object-cover" />
-              ) : (
-                ext.name.charAt(0).toUpperCase()
-              )}
-            </div>
+            <ExtensionIcon name={ext.name} url={ext.icon_url} size="size-12" />
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <h1 className="truncate font-display text-xl font-medium tracking-[-0.02em] text-zinc-950 dark:text-white">
@@ -374,35 +354,38 @@ function Workspace({
                   {displayStatus(ext)}
                 </span>
               </div>
-              <p className="mt-0.5 truncate font-mono text-xs text-zinc-500">
-                {ext.ext_id}
-                {latest ? ` · v${latest.version} (${latest.version_code})` : ""} ·{" "}
-                {ext.downloads.toLocaleString()} downloads
+              <p className="mt-1 break-all font-mono text-xs text-zinc-500 dark:text-zinc-400">{ext.ext_id}</p>
+              <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-zinc-500 dark:text-zinc-400">
+                {latest && <span className="font-mono break-all">v{latest.version} ({latest.version_code})</span>}
+                <span>{ext.downloads.toLocaleString()} downloads</span>
               </p>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                const link = `${window.location.origin}/store?ext=${encodeURIComponent(ext.ext_id)}`;
-                void navigator.clipboard?.writeText(link);
-                toast.success("Store link copied.");
-              }}
-              className="koda-btn-pill h-8 px-3.5 text-xs"
-            >
-              <Copy className="size-3.5" /> Copy link
-            </button>
-            <ListingAction ext={ext} action="delete" onChanged={() => { onBack(); onChanged(); }} />
-            {ext.status === "APPROVED" ? (
+          {ext.status === "APPROVED" && (
+            <div className="flex w-full items-center gap-2 sm:w-auto">
+              <button
+                type="button"
+                onClick={async () => {
+                  const link = `${window.location.origin}/store?ext=${encodeURIComponent(ext.ext_id)}`;
+                  try {
+                    await navigator.clipboard.writeText(link);
+                    toast.success("Store link copied.");
+                  } catch {
+                    toast.error("Clipboard unavailable. Use the store link to copy the address.");
+                  }
+                }}
+                className="koda-btn-pill h-10 flex-1 px-3 text-xs sm:flex-none"
+              >
+                <Copy className="size-3.5" /> Copy link
+              </button>
               <a
                 href={`/store?ext=${encodeURIComponent(ext.ext_id)}`}
-                className="koda-btn-black h-8 px-3.5 text-xs"
+                className="koda-btn-black h-10 flex-1 px-3 text-xs sm:flex-none"
               >
                 View in store <ExternalLink className="size-3.5 opacity-80" />
               </a>
-            ) : null}
-          </div>
+            </div>
+          )}
         </div>
       </div>
 
@@ -439,9 +422,24 @@ function Workspace({
             options={tabs}
           />
 
-          {tab === "listing" ? <ListingEditor ext={ext} onSaved={onChanged} /> : null}
+          {tab === "listing" && (
+            <>
+              <ListingEditor ext={ext} onSaved={onChanged} />
+              <section aria-label="Remove listing" className="resend-glass-panel flex flex-wrap items-center justify-between gap-3 rounded-2xl p-5">
+                <div className="min-w-0 flex-1 basis-64">
+                  <h2 className="font-display font-medium">Remove listing</h2>
+                  <p className="mt-1 text-sm leading-5 text-zinc-600 dark:text-zinc-400">
+                    Move this extension and its release history to Trash. You can restore it as unpublished.
+                  </p>
+                </div>
+                <ListingAction ext={ext} action="delete" onChanged={() => { onBack(); onChanged(); }} />
+              </section>
+            </>
+          )}
           {tab === "releases" ? (
             <VersionsPanel
+              key={versionCode ?? "history"}
+              versionCode={versionCode}
               ext={ext}
               onChanged={onChanged}
               onEditCode={() => onTab("code")}
@@ -449,15 +447,7 @@ function Workspace({
             />
           ) : null}
           {tab === "code" ? (
-            <Suspense
-              fallback={
-                <div className="resend-glass-panel flex items-center justify-center gap-2 rounded-2xl p-16 text-sm text-zinc-500 dark:text-zinc-400">
-                  <Loader2 className="size-4 animate-spin" /> Loading the editor...
-                </div>
-              }
-            >
-              <CodeEditor ext={ext} onPublished={onChanged} />
-            </Suspense>
+            <CodeEditor ext={ext} onPublished={onChanged} />
           ) : null}
         </>
       )}
@@ -470,7 +460,7 @@ function ReleasesView({
   onOpen,
 }: {
   extensions: DevExtension[];
-  onOpen: (extId: string) => void;
+  onOpen: (extId: string, versionCode: number) => void;
 }) {
   const [filter, setFilter] = useState("ALL");
   const rows = useMemo(() => {
@@ -513,60 +503,33 @@ function ReleasesView({
           No release matches this filter.
         </div>
       ) : (
-        <div className="resend-glass-panel overflow-hidden rounded-2xl">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-left text-sm">
-              <thead>
-                <tr className="border-b border-zinc-200/80 bg-zinc-50/80 font-mono text-[10.5px] font-medium tracking-[0.06em] text-zinc-500 uppercase dark:border-white/[0.06] dark:bg-white/[0.02]">
-                  <th className="px-5 py-3 font-medium">Extension</th>
-                  <th className="px-4 py-3 font-medium">Version</th>
-                  <th className="px-4 py-3 font-medium">Status</th>
-                  <th className="px-4 py-3 font-medium">Size</th>
-                  <th className="px-4 py-3 font-medium">Uploaded</th>
-                  <th className="px-4 py-3 font-medium">Review note</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-200/70 dark:divide-white/[0.06]">
-                {rows.map(({ ext, version }) => {
-                  const tone = statusDotClasses(version.status);
-                  return (
-                    <tr
-                      key={`${ext.ext_id}-${version.version_code}`}
-                      className="cursor-pointer transition-colors hover:bg-black/[0.025] dark:hover:bg-white/[0.03]"
-                      onClick={() => onOpen(ext.ext_id)}
-                    >
-                      <td className="px-5 py-3.5">
-                        <p className="truncate font-display text-sm font-medium text-zinc-950 dark:text-white">
-                          {ext.name}
-                        </p>
-                        <p className="truncate font-mono text-[11px] text-zinc-500">{ext.ext_id}</p>
-                      </td>
-                      <td className="px-4 py-3.5 font-mono text-xs text-zinc-700 tabular dark:text-zinc-300">
-                        {version.version} ({version.version_code})
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <span className={cn("inline-flex items-center gap-1.5 font-mono text-[11px] font-medium", tone.text)}>
-                          <span className={cn("size-1.5 rounded-full", tone.dot)} />
-                          {version.status}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3.5 font-mono text-xs text-zinc-500 tabular">
-                        {formatBytes(version.file_size)}
-                      </td>
-                      <td className="px-4 py-3.5 font-mono text-xs text-zinc-500 tabular">
-                        {formatDateTime(version.created_at)}
-                      </td>
-                      <td className="max-w-[260px] px-4 py-3.5">
-                        <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">
-                          {version.review_note || "-"}
-                        </p>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+        <div className="resend-glass-panel @container overflow-hidden rounded-2xl">
+          <div aria-hidden className="hidden grid-cols-[minmax(0,1.4fr)_1fr_6rem_4rem_8rem_minmax(0,1fr)] gap-3 bg-zinc-50/80 px-5 py-3 font-mono text-[10.5px] tracking-wide text-zinc-500 uppercase @min-[730px]:grid dark:bg-white/[0.02]">
+            <span>Extension</span><span>Version</span><span>Status</span><span>Size</span><span>Uploaded</span><span>Review note</span>
           </div>
+          <ul aria-label="All releases" className="divide-y divide-zinc-200/70 dark:divide-white/[0.06]">
+            {rows.map(({ ext, version }) => {
+              const tone = statusDotClasses(version.status);
+              return (
+                <li key={`${ext.ext_id}-${version.version_code}`}>
+                  <button type="button" onClick={() => onOpen(ext.ext_id, version.version_code)}
+                    className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-4 text-left text-xs transition-colors hover:bg-black/[0.025] focus-visible:outline-2 focus-visible:-outline-offset-2 @min-[730px]:grid-cols-[minmax(0,1.4fr)_1fr_6rem_4rem_8rem_minmax(0,1fr)] @min-[730px]:px-5 dark:hover:bg-white/[0.03]">
+                    <span className="min-w-0">
+                      <span className="block truncate font-display text-sm font-medium text-zinc-950 dark:text-white">{ext.name}</span>
+                      <span className="block truncate font-mono text-[11px] text-zinc-500 dark:text-zinc-400">{ext.ext_id}</span>
+                    </span>
+                    <span className="font-mono break-all text-zinc-700 dark:text-zinc-300">{version.version} ({version.version_code})</span>
+                    <span className={cn("col-start-2 row-start-1 inline-flex items-center gap-1.5 font-mono text-[11px] font-medium @min-[730px]:col-auto @min-[730px]:row-auto", tone.text)}>
+                      <span className={cn("size-1.5 rounded-full", tone.dot)} />{version.status}
+                    </span>
+                    <span className="font-mono text-zinc-500 dark:text-zinc-400">{formatBytes(version.file_size)}</span>
+                    <span className="col-span-2 text-zinc-500 @min-[730px]:col-auto dark:text-zinc-400">{formatDateTime(version.created_at)}</span>
+                    <span className={cn("col-span-2 truncate text-zinc-500 @min-[730px]:col-auto dark:text-zinc-400", !version.review_note && "hidden @min-[730px]:block")}>{version.review_note || "—"}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
         </div>
       )}
     </div>
@@ -756,6 +719,13 @@ export function DeveloperConsole({
   }, []);
 
   const active = extensions.find((ext) => ext.ext_id === route.extId) || null;
+  const inReview = Boolean(active && pendingVersion(active));
+
+  useEffect(() => {
+    if (!loading && inReview && route.release) {
+      setRoute(navigate({ ...route, release: false }, true));
+    }
+  }, [loading, inReview, route]);
 
   function go(next: ConsoleRoute, replace = false) {
     setRoute(navigate(next, replace));
@@ -770,7 +740,7 @@ export function DeveloperConsole({
     go({ view: next, extId: null, tab: "listing", release: false });
   }
 
-  const mineItems: MyExtension[] = extensions.map((ext) => ({
+  const mineItems: MyExtension[] = useMemo(() => submitOpen ? extensions.map((ext) => ({
     ext_id: ext.ext_id,
     name: ext.name,
     status: ext.status,
@@ -780,7 +750,7 @@ export function DeveloperConsole({
       version: version.version,
       version_code: version.version_code,
     })),
-  }));
+  })) : [], [extensions, submitOpen]);
 
   const consoleNavItems: AnimatedSidebarItem[] = useMemo(
     () =>
@@ -872,30 +842,31 @@ export function DeveloperConsole({
         </Sidebar>
 
         <SidebarInset className="bg-white text-zinc-950 dark:bg-black dark:text-zinc-100">
-          <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-zinc-200/80 bg-white/85 px-4 backdrop-blur-md dark:border-white/[0.06] dark:bg-black/80 md:px-6">
-            <SidebarTrigger className="rounded-lg text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-white/[0.06] dark:hover:text-white" />
-            <span className="font-display text-sm font-medium text-zinc-950 dark:text-white">
-              Developer console
+          <header className="sticky top-0 z-30 flex h-16 min-w-0 items-center gap-1.5 border-b border-zinc-200/80 bg-white/85 px-3 backdrop-blur-md sm:gap-3 sm:px-4 md:px-6 dark:border-white/[0.06] dark:bg-black/80">
+            <SidebarTrigger className="size-10 shrink-0 rounded-lg sm:size-8 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-white/[0.06] dark:hover:text-white" />
+            <span className="min-w-0 truncate font-display text-sm font-medium text-zinc-950 dark:text-white">
+              Developer<span className="hidden min-[360px]:inline"> console</span>
             </span>
             <div className="flex-1" />
             {route.extId === null && <button type="button" aria-label="Refresh extensions" onClick={onReload}
-              className="koda-btn-pill size-8 shrink-0" disabled={loading}>
+              className="koda-btn-pill size-10 shrink-0 sm:size-8" disabled={loading}>
               <RefreshCw className={cn("size-3.5", loading && "motion-safe:animate-spin")} />
             </button>}
             <button
               type="button"
               onClick={() => setLight((value) => !value)}
               aria-label={light ? "Switch to dark mode" : "Switch to light mode"}
-              className="koda-btn-pill h-8 shrink-0 px-3 text-xs whitespace-nowrap"
+              className="koda-btn-pill size-10 shrink-0 text-xs whitespace-nowrap sm:h-8 sm:w-auto sm:px-3"
             >
               {light ? <Moon className="size-3.5" /> : <Sun className="size-3.5" />}
-              {light ? "Dark" : "Light"}
+              <span className="hidden sm:inline">{light ? "Dark" : "Light"}</span>
             </button>
             <a
               href="/dashboard"
-              className="koda-btn-pill h-8 shrink-0 px-3.5 text-xs whitespace-nowrap"
+              aria-label="Dashboard"
+              className="koda-btn-pill size-10 shrink-0 text-xs whitespace-nowrap sm:h-8 sm:w-auto sm:px-3.5"
             >
-              Dashboard <ExternalLink className="size-3.5 opacity-70" />
+              <span className="hidden sm:inline">Dashboard</span> <ExternalLink className="size-3.5 opacity-70" />
             </a>
           </header>
 
@@ -904,6 +875,7 @@ export function DeveloperConsole({
               key={`${route.view}:${route.extId ?? ""}:${route.tab}:${route.release ? "new" : ""}`}
               className="page-reveal mx-auto w-full max-w-5xl"
             >
+              <SectionLoader label={route.release ? "the release form" : route.extId ? route.tab : route.view}>
               {loading ? (
                 <div className="flex items-center justify-center gap-2 py-24 text-sm text-zinc-500 dark:text-zinc-400">
                   <Loader2 className="size-4 animate-spin" /> Loading your extensions...
@@ -937,10 +909,11 @@ export function DeveloperConsole({
                   <Workspace
                     ext={active}
                     tab={route.tab}
-                    releaseOpen={route.release}
-                    onTab={(next) => go({ ...route, tab: next, release: false })}
-                    onBack={() => go({ ...route, extId: null, tab: "listing", release: false })}
-                    onReleaseChange={(open) => go({ ...route, release: open })}
+                    versionCode={route.versionCode}
+                    releaseOpen={route.release && !inReview}
+                    onTab={(next) => go({ ...route, tab: next, release: false, versionCode: undefined })}
+                    onBack={() => go({ ...route, extId: null, tab: "listing", release: false, versionCode: undefined })}
+                    onReleaseChange={(open) => go({ ...route, release: open, versionCode: undefined })}
                     onChanged={onReload}
                   />
                 ) : route.extId ? (
@@ -954,7 +927,8 @@ export function DeveloperConsole({
                   />
                 )
               ) : route.view === "releases" ? (
-                <ReleasesView extensions={extensions} onOpen={openExtension} />
+                <ReleasesView extensions={extensions} onOpen={(extId, versionCode) =>
+                  go({ view: "extensions", extId, tab: "releases", release: false, versionCode })} />
               ) : route.view === "analytics" ? (
                 <DeveloperAnalytics extensions={extensions} />
               ) : route.view === "support" ? (
@@ -968,6 +942,7 @@ export function DeveloperConsole({
                   signOut={signOut}
                 />
               )}
+              </SectionLoader>
             </div>
           </div>
 
@@ -975,12 +950,11 @@ export function DeveloperConsole({
         </SidebarInset>
       </SidebarProvider>
 
-      <SubmitDialog
-        open={submitOpen}
-        onOpenChange={setSubmitOpen}
-        mineItems={mineItems}
-        onSubmitted={onReload}
-      />
+      {submitOpen && (
+        <SectionLoader floating label="extension submission">
+          <SubmitDialog open onOpenChange={setSubmitOpen} mineItems={mineItems} onSubmitted={onReload} />
+        </SectionLoader>
+      )}
     </>
   );
 }

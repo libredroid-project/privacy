@@ -1,8 +1,11 @@
-import { api, assertSafeUploadUrl } from "@/lib/api";
+import { api, ApiError, assertSafeUploadUrl } from "@/lib/api";
 import type { DevExtension } from "@/developer/types";
 
 /** fflate returns views that may not be backed by a plain ArrayBuffer. */
 export function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  if (bytes.buffer instanceof ArrayBuffer && bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength) {
+    return bytes.buffer;
+  }
   const copy = new Uint8Array(bytes.byteLength);
   copy.set(bytes);
   return copy.buffer;
@@ -23,6 +26,23 @@ export interface PublishOptions {
   minAppVersion?: number;
 }
 
+type Progress = { signal?: AbortSignal; stage?: (text: string) => void };
+type Resume = (progress: Progress) => Promise<void>;
+
+// Only the open release form retains this continuation. It captures the same bytes and
+// signed upload target. Never put it in a draft, browser storage, logs or a URL.
+export class InterruptedRelease extends Error {
+  readonly step: "upload" | "verification";
+  readonly resume: Resume;
+  constructor(step: "upload" | "verification", resume: Resume) {
+    super(step === "upload"
+      ? "The package upload was interrupted. Retry this upload or check the reserved version in Releases."
+      : "Verification was interrupted. Retry verification without uploading the package again.");
+    this.step = step;
+    this.resume = resume;
+  }
+}
+
 /**
  * The one path every release takes: announce, upload to the signed target,
  * let the server verify hash, size and manifest. The listing fields travel
@@ -32,12 +52,15 @@ export async function publishVersion(
   ext: DevExtension,
   bytes: Uint8Array,
   options: PublishOptions,
+  progress: Progress = {},
 ): Promise<void> {
   if (!ext.license?.trim()) {
     throw new Error("Add a license in the store listing before publishing.");
   }
 
+  progress.stage?.("Preparing the release…");
   const sha256 = await sha256Hex(bytes);
+  progress.signal?.throwIfAborted();
   const payload = {
     ext_id: ext.ext_id,
     name: ext.name,
@@ -63,24 +86,60 @@ export async function publishVersion(
     `/v1/extensions/${encodeURIComponent(ext.ext_id)}/versions`,
     {
       method: "POST",
+      signal: progress.signal,
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     },
   );
-  assertSafeUploadUrl(created.upload.signed_url);
+  const target = created.upload.signed_url;
+  assertSafeUploadUrl(target);
+  const packageBlob = new Blob([toArrayBuffer(bytes)], { type: "application/zip" });
 
-  const put = await fetch(created.upload.signed_url, {
-    method: "PUT",
-    headers: { "Content-Type": "application/zip" },
-    body: new Blob([toArrayBuffer(bytes)], { type: "application/zip" }),
-  });
-  if (!put.ok) throw new Error(`Package upload failed (${put.status}).`);
+  async function verify({ signal, stage }: Progress) {
+    signal?.throwIfAborted();
+    stage?.("Verifying the uploaded package…");
+    try {
+      const result = await api<{ verified: boolean; sha256: string; file_size: number }>(
+        `/v1/extensions/${encodeURIComponent(ext.ext_id)}/finalize`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ version_code: options.versionCode }),
+          signal,
+        });
+      if (!result.verified || result.sha256 !== sha256 || result.file_size !== packageBlob.size) {
+        throw new Error("The server did not confirm these package bytes. Check the release before continuing.");
+      }
+    } catch (error) {
+      if (!signal?.aborted && (error instanceof TypeError || (error instanceof ApiError && error.status >= 500))) {
+        throw new InterruptedRelease("verification", verify);
+      }
+      throw error;
+    }
+  }
 
-  await api(`/v1/extensions/${encodeURIComponent(ext.ext_id)}/finalize`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ version_code: options.versionCode }),
-  });
+  async function upload(next: Progress) {
+    next.signal?.throwIfAborted();
+    next.stage?.("Uploading the package…");
+    let put: Response;
+    try {
+      put = await fetch(target, {
+        method: "PUT",
+        headers: { "Content-Type": "application/zip" },
+        body: packageBlob,
+        credentials: "omit",
+        redirect: "error",
+        referrerPolicy: "no-referrer",
+        signal: next.signal,
+      });
+    } catch (error) {
+      if (next.signal?.aborted) throw error;
+      throw new InterruptedRelease("upload", upload);
+    }
+    if (put.status >= 500 || put.status === 408 || put.status === 429) throw new InterruptedRelease("upload", upload);
+    if (!put.ok) throw new Error(`The upload was refused (${put.status}). Check the reserved version in Releases.`);
+    await verify(next);
+  }
+  await upload(progress);
 }
 
 export const PUBLISH_ERRORS: Record<string, string> = {
@@ -105,5 +164,5 @@ export const PUBLISH_ERRORS: Record<string, string> = {
 
 export function publishErrorText(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
-  return PUBLISH_ERRORS[message] || message;
+  return Object.hasOwn(PUBLISH_ERRORS, message) ? PUBLISH_ERRORS[message] : message;
 }

@@ -1,4 +1,4 @@
-import { unpack } from "@/lib/studio";
+import { processPackage } from "./editor-package";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
@@ -23,7 +23,7 @@ import { syntaxHighlighting } from "@codemirror/language";
 import { oneDarkHighlightStyle } from "@codemirror/theme-one-dark";
 import { EditorView } from "@codemirror/view";
 import CodeMirror from "@uiw/react-codemirror";
-import { strToU8, zipSync } from "fflate";
+import { strToU8 } from "fflate";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -50,12 +50,12 @@ import { api, assertSafeUploadUrl } from "@/lib/api";
 import {
   isSafeArchiveEntryPath,
   MAX_ARCHIVE_COMPRESSED_BYTES,
-  sanitizeUnpackedArchive,
 } from "@/lib/security";
 import type { DevExtension, SourcePackage } from "@/developer/types";
 import { formatBytes, pendingVersion, PERMISSIONS } from "@/developer/types";
-import { publishErrorText, publishVersion } from "@/developer/publish";
-import { runPreflight } from "@/developer/preflight";
+import { sha256Hex, toArrayBuffer } from "@/developer/publish";
+import { useReleaseUpload } from "./use-release-upload";
+import { inspectPackage, reviewPackage } from "@/developer/preflight";
 import { PreflightPanel } from "@/developer/preflight-panel";
 import { cn } from "@/lib/utils";
 
@@ -220,6 +220,9 @@ export function CodeEditor({ ext, onPublished }: { ext: DevExtension; onPublishe
   const [reloadOpen, setReloadOpen] = useState(false);
   const [publishOpen, setPublishOpen] = useState(false);
   const uploadInput = useRef<HTMLInputElement>(null);
+  const sourceRequest = useRef<AbortController | null>(null);
+  const exportRequest = useRef<AbortController | null>(null);
+  const [exporting, setExporting] = useState(false);
 
   const dirty = useMemo(() => {
     const changed = new Set<string>();
@@ -241,21 +244,31 @@ export function CodeEditor({ ext, onPublished }: { ext: DevExtension; onPublishe
   }, [files, selected]);
 
   const load = useCallback(async () => {
+    sourceRequest.current?.abort();
+    const controller = new AbortController();
+    const { signal } = controller;
+    sourceRequest.current = controller;
     setLoading(true);
     setError("");
     try {
       const src = await api<SourcePackage>(
-        `/v1/me/extensions/${encodeURIComponent(ext.ext_id)}/source`,
+        `/v1/me/extensions/${encodeURIComponent(ext.ext_id)}/source`, { signal },
       );
       assertSafeUploadUrl(src.url);
-      const res = await fetch(src.url);
+      const res = await fetch(src.url, { signal, credentials: "omit", referrerPolicy: "no-referrer", redirect: "error" });
       if (!res.ok) throw new Error(`Package download failed (${res.status}).`);
-      const bytes = new Uint8Array(await res.arrayBuffer());
-      if (bytes.byteLength > MAX_ARCHIVE_COMPRESSED_BYTES) {
-        throw new Error("Package exceeds maximum allowed compressed size (20 MB).");
+      if (Number(res.headers.get("content-length")) > MAX_ARCHIVE_COMPRESSED_BYTES) {
+        await res.body?.cancel();
+        throw new Error("Package exceeds the 20 MiB limit.");
       }
-      const unpacked = unpack(bytes);
-      const unzipped = sanitizeUnpackedArchive(unpacked);
+      const bytes = await res.arrayBuffer();
+      if (bytes.byteLength > MAX_ARCHIVE_COMPRESSED_BYTES) throw new Error("Package exceeds the 20 MiB limit.");
+      if ((src.file_size != null && src.file_size !== bytes.byteLength)
+          || (src.sha256 && src.sha256.toLowerCase() !== await sha256Hex(new Uint8Array(bytes)))) {
+        throw new Error("The package does not match the release record. Refresh it before editing.");
+      }
+      const unzipped = await processPackage({ bytes }, signal);
+      if (signal.aborted) return;
       setFiles(unzipped);
       setBaseline(unzipped);
       setSource(src);
@@ -267,14 +280,23 @@ export function CodeEditor({ ext, onPublished }: { ext: DevExtension; onPublishe
       setSelected(manifestPath);
       setContent(manifestPath ? looksText(unzipped[manifestPath]) ?? "" : "");
     } catch (err) {
-      setError((err as Error).message);
+      if (!signal.aborted) setError((err as Error).message);
     } finally {
-      setLoading(false);
+      if (sourceRequest.current === controller) {
+        sourceRequest.current = null;
+        setLoading(false);
+      }
     }
   }, [ext.ext_id]);
 
   useEffect(() => {
     void load();
+    return () => {
+      sourceRequest.current?.abort();
+      sourceRequest.current = null;
+      exportRequest.current?.abort();
+      exportRequest.current = null;
+    };
   }, [load]);
 
   function select(path: string) {
@@ -342,15 +364,29 @@ export function CodeEditor({ ext, onPublished }: { ext: DevExtension; onPublishe
     setError("");
   }
 
-  function download() {
-    const zipped = zipSync(files, { level: 9 });
-    const blob = new Blob([zipped.slice().buffer], { type: "application/zip" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${ext.ext_id}-${source?.version_code ?? "package"}.kodaext`;
-    link.click();
-    URL.revokeObjectURL(url);
+  async function download() {
+    if (exportRequest.current) return;
+    const controller = new AbortController();
+    exportRequest.current = controller;
+    setExporting(true);
+    try {
+      const zipped = await processPackage({ files }, controller.signal);
+      if (controller.signal.aborted) return;
+      const blob = new Blob([toArrayBuffer(zipped)], { type: "application/zip" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${ext.ext_id}-${source?.version_code ?? "package"}.kodaext`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      if (!controller.signal.aborted) setError((err as Error).message);
+    } finally {
+      if (exportRequest.current === controller) {
+        exportRequest.current = null;
+        setExporting(false);
+      }
+    }
   }
 
   if (loading) {
@@ -395,28 +431,29 @@ export function CodeEditor({ ext, onPublished }: { ext: DevExtension; onPublishe
               Edits stay local until you publish them as a new release. The manifest gets the new version and version code automatically.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid w-full grid-cols-2 items-center gap-2 sm:flex sm:w-auto">
             <button
               type="button"
               onClick={() => setReloadOpen(true)}
               disabled={dirty.size > 0}
-              className="koda-btn-pill h-8 px-3 text-xs disabled:opacity-45"
+              className="koda-btn-pill h-11 px-2.5 text-xs sm:h-9 sm:px-3 disabled:opacity-45"
             >
               <RefreshCw className="size-3.5" /> Reload
             </button>
             <button
               type="button"
-              onClick={download}
-              className="koda-btn-pill h-8 px-3 text-xs"
+              onClick={() => void download()}
+              disabled={exporting}
+              className="koda-btn-pill h-11 px-2.5 text-xs sm:h-9 sm:px-3"
             >
-              <Download className="size-3.5" /> Download
+              {exporting ? <Loader2 className="size-3.5 animate-spin" /> : <Download className="size-3.5" />} Download
             </button>
             <button
               type="button"
               onClick={() => setPublishOpen(true)}
               disabled={Object.keys(files).length === 0 || Boolean(pending)}
               title={pending ? `v${pending.version} is already in review` : undefined}
-              className="koda-btn-black h-8 px-3.5 text-xs disabled:opacity-45"
+              className="koda-btn-black col-span-2 h-11 px-3.5 text-xs sm:h-9 disabled:opacity-45"
             >
               <Rocket className="size-3.5" /> Publish update
             </button>
@@ -723,8 +760,6 @@ function EditorPublish({
   const [versionCode, setVersionCode] = useState("");
   const [changelog, setChangelog] = useState("");
   const [permissions, setPermissions] = useState<string[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
 
   const manifestPath = useMemo(
     () =>
@@ -748,6 +783,8 @@ function EditorPublish({
     ...ext.versions.map((entry) => entry.version_code),
   ) + 1;
 
+  const { busy, interrupted, stage, error, setError, submit } = useReleaseUpload(ext, open, suggestedCode);
+
   const effectiveFiles = useMemo(() => {
     if (!manifest || !manifestPath) return null;
     const nextFiles: Record<string, Uint8Array> = { ...files };
@@ -763,16 +800,19 @@ function EditorPublish({
     return nextFiles;
   }, [files, manifest, manifestPath, ext.ext_id, version, versionCode, permissions]);
 
+  const audit = useMemo(() => open && effectiveFiles && manifest ? inspectPackage(ext, effectiveFiles) : null,
+    [open, ext, effectiveFiles, manifest]);
+
   const report = useMemo(() => {
-    if (!effectiveFiles || !manifest) return null;
-    return runPreflight(ext, effectiveFiles, {
+    if (!audit || !manifest) return null;
+    return reviewPackage(audit, {
       version: version.trim(),
       versionCode: parseInt(versionCode, 10) || 0,
       changelog,
       permissions,
       minAppVersion: Number(manifest.minAppVersion || 0),
     });
-  }, [effectiveFiles, manifest, ext, version, versionCode, changelog, permissions]);
+  }, [audit, manifest, version, versionCode, changelog, permissions]);
 
   useEffect(() => {
     if (!open) return;
@@ -781,7 +821,6 @@ function EditorPublish({
     setChangelog("");
     setPermissions(Array.isArray(manifest?.permissions) ? (manifest.permissions as string[]) : []);
     setError("");
-    setBusy(false);
   }, [open, manifest, source, suggestedCode]);
 
   async function publish() {
@@ -789,7 +828,7 @@ function EditorPublish({
       setError("A version of this extension is already in review. Wait for the decision.");
       return;
     }
-    if (!manifestPath || !manifest) {
+    if (!manifestPath || !manifest || !effectiveFiles) {
       setError("manifest.json is missing or not valid JSON.");
       return;
     }
@@ -806,33 +845,16 @@ function EditorPublish({
       setError(`Fix the ${report.fails} blocking check${report.fails === 1 ? "" : "s"} before publishing.`);
       return;
     }
-    setBusy(true);
-    setError("");
-    try {
-      const nextManifest = {
-        ...manifest,
-        id: ext.ext_id,
-        version: version.trim(),
-        versionCode: code,
-        permissions,
-      };
-      const minAppVersion = Number(manifest.minAppVersion || 0);
-      const nextFiles: Record<string, Uint8Array> = { ...files };
-      nextFiles[manifestPath] = strToU8(JSON.stringify(nextManifest, null, 2) + "\n");
-      const zipped = zipSync(nextFiles, { level: 9 });
-      await publishVersion(ext, zipped, {
-        version: version.trim(),
-        versionCode: code,
-        changelog: changelog.trim(),
-        permissions,
-        minAppVersion,
-      });
+    const sent = await submit(signal => processPackage({ files: effectiveFiles }, signal), {
+      version: version.trim(),
+      versionCode: code,
+      changelog: changelog.trim(),
+      permissions,
+      minAppVersion: Number(manifest.minAppVersion || 0),
+    });
+    if (sent) {
       onPublished();
       onOpenChange(false);
-    } catch (err) {
-      setError(publishErrorText(err));
-    } finally {
-      setBusy(false);
     }
   }
 
@@ -846,7 +868,7 @@ function EditorPublish({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4">
+        <fieldset disabled={busy || !!interrupted} className="min-w-0 space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="ed-version" className="text-xs text-zinc-600 dark:text-zinc-400">
@@ -926,7 +948,8 @@ function EditorPublish({
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           ) : null}
-        </div>
+        </fieldset>
+        {stage && <p role="status" className="text-xs text-zinc-500">{stage}</p>}
 
         <DialogFooter className="gap-2">
           <button
@@ -944,7 +967,7 @@ function EditorPublish({
             className="koda-btn-black h-9 px-4 text-xs disabled:opacity-45"
           >
             {busy ? <Loader2 className="size-3.5 animate-spin" /> : <ChevronRight className="size-3.5" />}
-            Send to review
+            {interrupted ? `Retry ${interrupted.step}` : "Send to review"}
           </button>
         </DialogFooter>
       </DialogContent>

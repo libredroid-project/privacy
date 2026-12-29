@@ -57,7 +57,10 @@ export interface SourcePackage {
 }
 
 export function latestVersion(ext: DevExtension): DevVersion | undefined {
-  return [...ext.versions].sort((a, b) => b.version_code - a.version_code)[0];
+  return ext.versions.reduce<DevVersion | undefined>(
+    (latest, version) => !latest || version.version_code > latest.version_code ? version : latest,
+    undefined,
+  );
 }
 
 export function pendingVersion(ext: DevExtension): DevVersion | undefined {
@@ -82,9 +85,14 @@ export function statusTone(status: SubmissionStatus): string {
   }
 }
 
+export function reviewStatus(ext: DevExtension): SubmissionStatus {
+  return pendingVersion(ext) ? "PENDING" : ext.status;
+}
+
 /** an approved extension with a version in review shows that, not just APPROVED. */
 export function displayStatus(ext: DevExtension): string {
-  return pendingVersion(ext) ? "IN REVIEW" : ext.status;
+  const pending = pendingVersion(ext);
+  return pending ? pending.verified_at === null ? "UNVERIFIED" : "IN REVIEW" : ext.status;
 }
 
 export function displayStatusTone(ext: DevExtension): string {
@@ -97,6 +105,7 @@ export function statusDotClasses(status: string): { dot: string; text: string } 
     case "RESOLVED":
       return { dot: "bg-emerald-500 dark:bg-emerald-400", text: "text-emerald-700 dark:text-emerald-400" };
     case "PENDING":
+    case "UNVERIFIED":
     case "IN REVIEW":
     case "OPEN":
     case "IN_PROGRESS":

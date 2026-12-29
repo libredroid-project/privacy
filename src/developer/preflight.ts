@@ -1,5 +1,5 @@
-import { themeProblem } from "@/lib/extension-themes";
-import { PERMISSIONS, type DevExtension } from "@/developer/types";
+import { themeProblem } from "../lib/extension-themes.ts";
+import { formatBytes, PERMISSIONS, type DevExtension } from "./types.ts";
 
 export type CheckLevel = "pass" | "warn" | "fail";
 
@@ -76,16 +76,32 @@ function localReferences(html: string): string[] {
   return [...refs];
 }
 
+export interface ManifestInfo {
+  id: string;
+  version: string;
+  versionCode: number;
+  license: string;
+  permissions: string[];
+  permissionsValid: boolean;
+  minAppVersion: number;
+}
+
+export interface PackageAudit {
+  checks: Check[];
+  count: number;
+  manifest: ManifestInfo | null;
+  latestCode: number;
+}
+
 /**
  * The checks a package has to survive before it goes to review. They mirror what
  * the API verifies during finalize, plus the store listing and security checks
  * that only make sense in the console.
  */
-export function runPreflight(
+export function inspectPackage(
   ext: DevExtension,
   files: Record<string, Uint8Array>,
-  options: PreflightOptions,
-): PreflightReport {
+): PackageAudit {
   const checks: Check[] = [];
   const add = (id: string, group: string, title: string, detail: string, level: CheckLevel) => {
     checks.push({ id, group, title, detail, level });
@@ -95,6 +111,7 @@ export function runPreflight(
   const manifestPath = checkManifestPath(files);
   let manifest: Record<string, unknown> | null = null;
   let manifestError = "";
+  let fields: ManifestInfo | null = null;
 
   if (!paths.length) {
     add("package.empty", "Package", "Package has files", "The package is empty.", "fail");
@@ -106,8 +123,11 @@ export function runPreflight(
     add("manifest.present", "Manifest", "manifest.json exists", "A .kodaext package needs manifest.json in the package.", "fail");
   } else {
     add("manifest.present", "Manifest", "manifest.json exists", `Found ${manifestPath}.`, "pass");
-    const text = decodeText(files[manifestPath]);
-    if (text == null) {
+    const oversized = files[manifestPath].byteLength > 256 * 1024;
+    const text = oversized ? null : decodeText(files[manifestPath]);
+    if (oversized) {
+      manifestError = "Android accepts a manifest of up to 256 KiB.";
+    } else if (text == null) {
       manifestError = "manifest.json is not valid UTF-8.";
     } else {
       try {
@@ -165,24 +185,6 @@ export function runPreflight(
       typeof m.id === "string" && m.id === ext.ext_id ? "pass" : "fail",
     );
     add(
-      "manifest.version",
-      "Manifest",
-      "Version matches the release",
-      m.version === options.version
-        ? `Version ${options.version}.`
-        : `manifest says ${m.version ?? "nothing"}, the form says ${options.version}.`,
-      m.version === options.version && VERSION_PATTERN.test(String(m.version)) ? "pass" : "fail",
-    );
-    add(
-      "manifest.version_code",
-      "Manifest",
-      "Version code matches the release",
-      Number(m.versionCode) === options.versionCode
-        ? `Version code ${options.versionCode}.`
-        : `manifest says ${m.versionCode ?? "nothing"}, the form says ${options.versionCode}.`,
-      Number(m.versionCode) === options.versionCode ? "pass" : "fail",
-    );
-    add(
       "manifest.name",
       "Manifest",
       "Name is usable",
@@ -202,6 +204,12 @@ export function runPreflight(
     );
 
     const manifestPermissions = Array.isArray(m.permissions) ? m.permissions.filter((item: unknown) => typeof item === "string") : [];
+    const validList = m.permissions == null || (
+      Array.isArray(m.permissions) && m.permissions.length === manifestPermissions.length &&
+      new Set(manifestPermissions).size === manifestPermissions.length
+    );
+    if (!validList) add("manifest.permission_format", "Manifest", "Permission list is valid",
+      "Use an array of unique permission names.", "fail");
     const unknown = manifestPermissions.filter((item: string) => !PERMISSIONS.includes(item as (typeof PERMISSIONS)[number]));
     add(
       "manifest.permissions_known",
@@ -210,39 +218,26 @@ export function runPreflight(
       unknown.length ? `Unknown permissions: ${unknown.join(", ")}.` : "All permissions exist in the runtime.",
       unknown.length ? "fail" : "pass",
     );
-    const same =
-      manifestPermissions.length === options.permissions.length &&
-      manifestPermissions.every((item: string) => options.permissions.includes(item));
-    add(
-      "manifest.permissions_sync",
-      "Manifest",
-      "Permissions match the release",
-      same
-        ? "The manifest and the release form request the same permissions."
-        : `manifest: [${manifestPermissions.join(", ") || "none"}], release form: [${options.permissions.join(", ") || "none"}].`,
-      same ? "pass" : "fail",
-    );
-
     const minApp = Number(m.minAppVersion ?? 0);
+    fields = {
+      id: typeof m.id === "string" ? m.id : "",
+      version: typeof m.version === "string" ? m.version : "",
+      versionCode: Number(m.versionCode),
+      license: typeof m.license === "string" ? m.license : "",
+      permissions: manifestPermissions,
+      permissionsValid: validList,
+      minAppVersion: minApp,
+    };
     add(
       "manifest.min_app",
       "Manifest",
       "Minimum app version is sane",
-      Number.isFinite(minApp) && minApp >= 0
+      Number.isInteger(minApp) && minApp >= 0 && minApp <= 1_000_000_000
         ? minApp === 0
           ? "0, so every app build can load it."
           : `Requires app build ${minApp}. Make sure that build is released.`
-        : "minAppVersion must be a positive number or 0.",
-      Number.isFinite(minApp) && minApp >= 0 ? (minApp > 0 ? "warn" : "pass") : "fail",
-    );
-    add(
-      "manifest.min_app_sync",
-      "Manifest",
-      "Minimum app version matches the release",
-      minApp === options.minAppVersion
-        ? `Both say ${minApp}.`
-        : `manifest says ${minApp}, the release form says ${options.minAppVersion}.`,
-      minApp === options.minAppVersion ? "pass" : "fail",
+        : "Use a whole build number between 0 and 1,000,000,000.",
+      Number.isInteger(minApp) && minApp >= 0 && minApp <= 1_000_000_000 ? (minApp > 0 ? "warn" : "pass") : "fail",
     );
     add(
       "manifest.description",
@@ -344,8 +339,8 @@ export function runPreflight(
     "package.size",
     "Package",
     "Package size",
-    `${(total / (1024 * 1024)).toFixed(2)} MB uncompressed, limit is ${MAX_PACKAGE_BYTES / (1024 * 1024)} MB compressed.`,
-    total > MAX_PACKAGE_BYTES || total > MAX_UNPACKED_BYTES ? "fail" : total > 8 * 1024 * 1024 ? "warn" : "pass",
+    `${formatBytes(total)} unpacked. Limits are ${MAX_UNPACKED_BYTES / (1024 * 1024)} MiB unpacked and ${MAX_PACKAGE_BYTES / (1024 * 1024)} MiB compressed.`,
+    total > MAX_UNPACKED_BYTES ? "fail" : total > 8 * 1024 * 1024 ? "warn" : "pass",
   );
   add(
     "package.count",
@@ -440,42 +435,6 @@ export function runPreflight(
     paths.some((path) => /(^|\/)readme(\.md|\.txt)?$/i.test(path)) ? "pass" : "warn",
   );
 
-  // ---- release + store listing --------------------------------------------
-  add(
-    "release.code_higher",
-    "Release",
-    "Version code is higher",
-    `New code ${options.versionCode}, latest published code ${Math.max(0, ...ext.versions.map((item) => item.version_code))}.`,
-    options.versionCode > Math.max(0, ...ext.versions.map((item) => item.version_code)) ? "pass" : "fail",
-  );
-  add(
-    "release.changelog",
-    "Release",
-    "Changelog is filled",
-    options.changelog.trim().length >= 10
-      ? `${options.changelog.trim().length}/4000 characters.`
-      : "Write what changed, users see it with the update.",
-    options.changelog.trim().length >= 10 ? "pass" : "warn",
-  );
-  add(
-    "release.version_name",
-    "Release",
-    "Version name is valid",
-    VERSION_PATTERN.test(options.version)
-      ? options.version
-      : "Use a version like 1.2.0 (digits and dots only).",
-    VERSION_PATTERN.test(options.version) ? "pass" : "fail",
-  );
-  add(
-    "release.min_app",
-    "Release",
-    "Minimum app version",
-    options.minAppVersion > 0
-      ? `Only app builds from ${options.minAppVersion} can install the update.`
-      : "0, every app build can install it.",
-    "pass",
-  );
-
   add(
     "listing.name",
     "Store listing",
@@ -524,8 +483,106 @@ export function runPreflight(
     shots > 0 ? "pass" : "warn",
   );
 
+  return {
+    checks, count: paths.length, manifest: fields,
+    latestCode: ext.versions.reduce((code, version) => Math.max(code, version.version_code), 0),
+  };
+}
+
+// A release note edit only reevaluates the small set of form checks. The immutable
+// package check results can cross a worker boundary without copying extracted files.
+export function reviewPackage(audit: PackageAudit, options: PreflightOptions): PreflightReport {
+  const checks = audit.checks.slice();
+  const add = (id: string, group: string, title: string, detail: string, level: CheckLevel) => {
+    checks.push({ id, group, title, detail, level });
+  };
+  if (audit.manifest) {
+    const m = audit.manifest;
+    const manifestPermissions = m.permissions;
+    const minApp = m.minAppVersion;
+    add(
+      "manifest.version",
+      "Manifest",
+      "Version matches the release",
+      m.version === options.version
+        ? `Version ${options.version}.`
+        : `manifest says ${m.version ?? "nothing"}, the form says ${options.version}.`,
+      m.version === options.version && VERSION_PATTERN.test(String(m.version)) ? "pass" : "fail",
+    );
+    add(
+      "manifest.version_code",
+      "Manifest",
+      "Version code matches the release",
+      Number(m.versionCode) === options.versionCode
+        ? `Version code ${options.versionCode}.`
+        : `manifest says ${m.versionCode ?? "nothing"}, the form says ${options.versionCode}.`,
+      Number(m.versionCode) === options.versionCode ? "pass" : "fail",
+    );
+    const same =
+      new Set(options.permissions).size === options.permissions.length &&
+      manifestPermissions.length === options.permissions.length &&
+      manifestPermissions.every((item: string) => options.permissions.includes(item));
+    add(
+      "manifest.permissions_sync",
+      "Manifest",
+      "Permissions match the release",
+      same
+        ? "The manifest and the release form request the same permissions."
+        : `manifest: [${manifestPermissions.join(", ") || "none"}], release form: [${options.permissions.join(", ") || "none"}].`,
+      same ? "pass" : "fail",
+    );
+
+    add(
+      "manifest.min_app_sync",
+      "Manifest",
+      "Minimum app version matches the release",
+      minApp === options.minAppVersion
+        ? `Both say ${minApp}.`
+        : `manifest says ${minApp}, the release form says ${options.minAppVersion}.`,
+      minApp === options.minAppVersion ? "pass" : "fail",
+    );
+  }
+
+  // ---- release + store listing --------------------------------------------
+  add(
+    "release.code_higher",
+    "Release",
+    "Version code is higher",
+    `New code ${options.versionCode}, highest submitted code ${audit.latestCode}.`,
+    Number.isInteger(options.versionCode) && options.versionCode > audit.latestCode &&
+      options.versionCode <= 1_000_000_000 ? "pass" : "fail",
+  );
+  add(
+    "release.changelog",
+    "Release",
+    "Changelog is filled",
+    options.changelog.trim().length >= 10
+      ? `${options.changelog.trim().length}/4000 characters.`
+      : "Write what changed, users see it with the update.",
+    options.changelog.trim().length >= 10 ? "pass" : "warn",
+  );
+  add(
+    "release.version_name",
+    "Release",
+    "Version name is valid",
+    options.version.length <= 24 && VERSION_PATTERN.test(options.version)
+      ? options.version
+      : "Use a version like 1.2.0 (digits and dots only).",
+    options.version.length <= 24 && VERSION_PATTERN.test(options.version) ? "pass" : "fail",
+  );
+  add(
+    "release.min_app",
+    "Release",
+    "Minimum app version",
+    options.minAppVersion > 0
+      ? `Only app builds from ${options.minAppVersion} can install the update.`
+      : "0, every app build can install it.",
+    "pass",
+  );
+
   const order: Record<CheckLevel, number> = { fail: 0, warn: 1, pass: 2 };
-  checks.sort((a, b) => (a.group === b.group ? order[a.level] - order[b.level] : 0));
+  const groups = new Map([...new Set(checks.map(check => check.group))].map((group, i) => [group, i]));
+  checks.sort((a, b) => groups.get(a.group)! - groups.get(b.group)! || order[a.level] - order[b.level]);
 
   const fails = checks.filter((check) => check.level === "fail").length;
   const warns = checks.filter((check) => check.level === "warn").length;
