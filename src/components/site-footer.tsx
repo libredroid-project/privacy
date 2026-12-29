@@ -123,11 +123,6 @@ export function SiteFooter({ statusLine, className }: Props) {
               <h4 className="text-xs font-medium text-zinc-900 dark:text-zinc-200">Developers</h4>
               <ul className="space-y-2.5 text-[13.5px] text-zinc-600 dark:text-zinc-500">
                 <li>
-                  <a href="/developer/studio" className="transition-colors hover:text-zinc-950 dark:hover:text-white">
-                    Extension Studio
-                  </a>
-                </li>
-                <li>
                   <a href="/developer" className="transition-colors hover:text-zinc-950 dark:hover:text-white">
                     Developer Console
                   </a>

@@ -1,3 +1,4 @@
+import { ListingAction } from "./management";
 import { useState } from "react";
 import { AlertCircle, Check, Copy, Loader2, Plus, ShieldAlert, Undo2 } from "lucide-react";
 import {
@@ -224,11 +225,12 @@ export function VersionsPanel({
           </div>
         </div>
 
-        {pending ? (
-          <p className="mt-4 rounded-xl border border-dashed border-amber-500/35 bg-amber-500/5 p-3 text-xs text-amber-800 dark:text-amber-300">
-            v{pending.version} ({pending.version_code}) is in review. Only one version per extension can wait for a decision at a time.
-          </p>
-        ) : null}
+        {pending && (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-200 p-3 text-sm dark:border-white/10">
+            <span>v{pending.version} ({pending.version_code}) is waiting for review.</span>
+            <ListingAction ext={ext} action="cancel" version={pending} onChanged={onChanged} />
+          </div>
+        )}
 
         {ext.versions.length === 0 ? (
           <p className="mt-4 rounded-xl border border-dashed border-zinc-200 p-8 text-center text-sm text-zinc-500 dark:border-white/[0.1] dark:text-zinc-400">

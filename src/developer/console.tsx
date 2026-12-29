@@ -11,7 +11,8 @@ import {
   Loader2,
   LogOut,
   Moon,
-  Palette,
+  Trash2,
+  RefreshCw,
   PackageOpen,
   Plus,
   Puzzle,
@@ -53,6 +54,7 @@ import {
 } from "@/developer/types";
 import { DeveloperOverview } from "@/developer/overview";
 import { VerifyEmail } from "@/developer/verify-email";
+import { ListingAction, ExtensionTrash, type TrashedExtension } from "@/developer/management";
 import { ListingEditor } from "@/developer/listing-editor";
 import { VersionsPanel } from "@/developer/versions";
 import { DeveloperSupport } from "@/developer/support";
@@ -63,7 +65,7 @@ import type { MyExtension } from "@/store/types";
 import { safeImageUrl } from "@/lib/security";
 import { cn } from "@/lib/utils";
 
-type View = "studio" | "overview" | "extensions" | "releases" | "analytics" | "support" | "account";
+type View = "trash" | "overview" | "extensions" | "releases" | "analytics" | "support" | "account";
 type WorkspaceTab = "listing" | "releases" | "code";
 
 interface ConsoleRoute {
@@ -73,7 +75,7 @@ interface ConsoleRoute {
   release: boolean;
 }
 
-const SIMPLE_VIEWS: View[] = ["studio", "releases", "analytics", "support", "account"];
+const SIMPLE_VIEWS: View[] = ["trash", "releases", "analytics", "support", "account"];
 
 function parseRoute(pathname: string): ConsoleRoute {
   const parts = pathname.replace(/\/+$/, "").split("/").filter(Boolean);
@@ -121,15 +123,15 @@ const CodeEditor = lazy(() =>
   import("@/developer/editor").then((module) => ({ default: module.CodeEditor })),
 );
 
-const Studio = lazy(() => import("@/developer/studio"));
+
 
 const NAV: { id: View; label: string; icon: typeof Puzzle }[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
-  { id: "studio", label: "Extension studio", icon: Palette },
   { id: "extensions", label: "Extensions", icon: Puzzle },
   { id: "releases", label: "Releases", icon: Rocket },
   { id: "analytics", label: "Analytics", icon: BarChart3 },
   { id: "support", label: "Support", icon: LifeBuoy },
+  { id: "trash", label: "Trash", icon: Trash2 },
 ];
 
 function StatusFilters({
@@ -141,7 +143,7 @@ function StatusFilters({
   onChange: (value: string) => void;
   counts: Record<string, number>;
 }) {
-  const items = ["all", "APPROVED", "PENDING", "REJECTED", "WITHDRAWN"];
+  const items = ["all", "APPROVED", "PENDING", "REJECTED", "DELISTED", "WITHDRAWN"];
   return (
     <AnimatedSwitch<string>
       ariaLabel="Filter extensions by status"
@@ -391,6 +393,7 @@ function Workspace({
             >
               <Copy className="size-3.5" /> Copy link
             </button>
+            <ListingAction ext={ext} action="delete" onChanged={() => { onBack(); onChanged(); }} />
             {ext.status === "APPROVED" ? (
               <a
                 href={`/store?ext=${encodeURIComponent(ext.ext_id)}`}
@@ -696,6 +699,7 @@ function AccountView({
 export function DeveloperConsole({
   me,
   extensions,
+  trash,
   loading,
   error,
   signOut,
@@ -704,6 +708,7 @@ export function DeveloperConsole({
 }: {
   me: DeveloperMe | null;
   extensions: DevExtension[];
+  trash: TrashedExtension[];
   loading: boolean;
   error: string;
   signOut: () => void;
@@ -711,7 +716,6 @@ export function DeveloperConsole({
   onReloadMe: () => void;
 }) {
   const [route, setRoute] = useState<ConsoleRoute>(() => parseRoute(window.location.pathname));
-  const [draft,setDraft] = useState<import("@/lib/studio").Draft>();
   const [submitOpen, setSubmitOpen] = useState(() => {
     const params = new URLSearchParams(window.location.search);
     return params.get("new") === "1" || params.get("submit") === "1";
@@ -874,6 +878,10 @@ export function DeveloperConsole({
               Developer console
             </span>
             <div className="flex-1" />
+            {route.extId === null && <button type="button" aria-label="Refresh extensions" onClick={onReload}
+              className="koda-btn-pill size-8 shrink-0" disabled={loading}>
+              <RefreshCw className={cn("size-3.5", loading && "motion-safe:animate-spin")} />
+            </button>}
             <button
               type="button"
               onClick={() => setLight((value) => !value)}
@@ -913,10 +921,8 @@ export function DeveloperConsole({
                     </a>
                   }
                 />
-              ) : route.view === "studio" ? (
-                <Suspense fallback={<Loader2 className="size-5 animate-spin"/>}>
-                  <Studio extensions={extensions} submit={project=>{setDraft(project);setSubmitOpen(true);}}/>
-                </Suspense>
+              ) : route.view === "trash" ? (
+                <ExtensionTrash items={trash} onChanged={onReload} />
               ) : route.view === "overview" ? (
                 <DeveloperOverview
                   me={me}
@@ -937,6 +943,9 @@ export function DeveloperConsole({
                     onReleaseChange={(open) => go({ ...route, release: open })}
                     onChanged={onReload}
                   />
+                ) : route.extId ? (
+                  <ErrorState title="Listing unavailable" description="This extension may have moved to Trash or belong to another account."
+                    onRetry={onReload} secondaryAction={<button onClick={() => switchView("extensions")} className="koda-btn-pill px-4 py-2 text-xs">All extensions</button>} />
                 ) : (
                   <ExtensionList
                     extensions={extensions}
@@ -967,10 +976,8 @@ export function DeveloperConsole({
       </SidebarProvider>
 
       <SubmitDialog
-        key={draft ? "studio" : "manual"}
-        draft={draft}
         open={submitOpen}
-        onOpenChange={open=>{setSubmitOpen(open);if(!open)setDraft(undefined);}}
+        onOpenChange={setSubmitOpen}
         mineItems={mineItems}
         onSubmitted={onReload}
       />

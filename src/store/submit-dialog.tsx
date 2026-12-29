@@ -1,4 +1,3 @@
-import { buildPackage, project, type Draft } from "@/lib/studio";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { AlertCircle, CheckCircle2, Loader2, Upload } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -29,7 +28,7 @@ import { CATEGORIES, PERMISSIONS } from "@/store/types";
 const ERROR_TEXT: Record<string, string> = {
   already_submitted:
     "This id is already submitted. Use the version fields to upload a new version of your own extension.",
-  theme_invalid: "Check theme IDs, palette colors and corner sizes in the studio inspector.",
+  theme_invalid: "Check theme IDs, palette colors and corner sizes in the package manifest.",
   manifest_permission_mismatch: "The permissions in the release must match manifest.json.",
   id_taken: "This extension id is already taken by another author - pick a different one.",
   too_many_pending_submissions:
@@ -138,27 +137,21 @@ function FileField({
 }
 
 export function SubmitDialog({
-  draft,
   open,
   onOpenChange,
   mineItems,
   onSubmitted,
 }: {
-  draft?: Draft;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   mineItems: MyExtension[];
   onSubmitted: () => void;
 }) {
-  const [form, setForm] = useState(() => draft ? {
-    ...initialForm,extId:draft.id,name:draft.name,category:"theme",version:draft.version,
-    versionCode:String(draft.versionCode),license:draft.license,author:draft.author,
-    description:draft.description,summary:draft.description.slice(0,120),
-  } : initialForm);
-  const [permissions, setPermissions] = useState<string[]>(()=>draft ? project(draft).manifest.permissions : []);
+  const [form, setForm] = useState(initialForm);
+  const [permissions, setPermissions] = useState<string[]>([]);
   const [icon, setIcon] = useState<File | null>(null);
   const [screenshots, setScreenshots] = useState<File[]>([]);
-  const [pkg, setPkg] = useState<File | null>(()=>draft ? buildPackage(draft) : null);
+  const [pkg, setPkg] = useState<File | null>(null);
   const [status, setStatus] = useState<Status>({ kind: "idle", text: "" });
   const busy = status.kind === "busy";
 
@@ -206,7 +199,7 @@ export function SubmitDialog({
         name,
         version: form.version.trim(),
         version_code: versionCode,
-        min_app_version: draft ? 8535 : 0,
+        min_app_version: 0,
         license,
         author: form.author.trim() || null,
         summary: form.summary.trim() || null,

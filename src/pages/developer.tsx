@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { Toaster } from "@/components/ui/sonner";
 import { OverloadDialog } from "@/components/overload-dialog";
@@ -8,13 +8,19 @@ import { useSession } from "@/store/use-session";
 import type { DevExtension, DeveloperMe } from "@/developer/types";
 import { DeveloperConsole } from "@/developer/console";
 
-const Studio = lazy(() => import("@/developer/studio"));
+import type { TrashedExtension } from "@/developer/management";
+
+if (window.location.pathname.replace(/\/+$/, "") === "/developer/studio") {
+  window.history.replaceState({}, "", "/developer/extensions");
+}
 
 export function DeveloperPage() {
   const { session, ready, signOut } = useSession();
   const userId = session?.user.id || "";
 
   const [me, setMe] = useState<DeveloperMe | null>(null);
+  const [trash, setTrash] = useState<TrashedExtension[]>([]);
+  const request = useRef(0);
   const [extensions, setExtensions] = useState<DevExtension[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -37,15 +43,19 @@ export function DeveloperPage() {
   }, []);
 
   const loadExtensions = useCallback(async () => {
+    const seq = ++request.current;
     setLoading(true);
     setError("");
     try {
-      const data = await api<{ items?: DevExtension[] }>("/v1/me/extensions");
-      setExtensions(data.items || []);
+      const data = await api<{ items: DevExtension[]; trash?: TrashedExtension[] }>("/v1/me/extensions");
+      if (request.current !== seq) return;
+      if (!Array.isArray(data.items)) throw new Error("Missing extension data");
+      setExtensions(data.items);
+      setTrash(data.trash ?? []);
     } catch (err) {
-      setError((err as Error).message);
+      if (request.current === seq) setError((err as Error).message);
     } finally {
-      setLoading(false);
+      if (request.current === seq) setLoading(false);
     }
   }, []);
 
@@ -56,6 +66,8 @@ export function DeveloperPage() {
 
   useEffect(() => {
     if (!userId) {
+      request.current++;
+      setTrash([]);
       setMe(null);
       setExtensions([]);
       return;
@@ -72,15 +84,6 @@ export function DeveloperPage() {
     );
   }
 
-  if (!session && window.location.pathname.replace(/\/+$/, "") === "/developer/studio") {
-    return <main className="mx-auto max-w-5xl px-4 py-8 text-foreground sm:px-8">
-      <nav className="mb-9 flex items-center justify-between gap-4 text-sm">
-        <a href="/" className="flex items-center gap-2 font-semibold"><img alt="" className="size-6" src="/assets/logo.png"/>KodaHosting</a>
-        <a href="/developer" className="koda-btn-pill px-4 py-2">Developer sign in</a>
-      </nav>
-      <Suspense fallback={<Loader2 className="size-5 animate-spin"/>}><Studio/></Suspense>
-    </main>;
-  }
   if (!session) {
     return (
       <>
@@ -95,6 +98,7 @@ export function DeveloperPage() {
       <DeveloperConsole
         me={me}
         extensions={extensions}
+        trash={trash}
         loading={loading}
         error={error}
         signOut={() => void signOut()}

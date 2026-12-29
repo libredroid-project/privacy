@@ -37,6 +37,7 @@ export function DetailDialog({
   extId: string | null;
   onClose: () => void;
 }) {
+  const [retry, setRetry] = useState(0);
   const [ext, setExt] = useState<ExtensionDetail | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -60,7 +61,7 @@ export function DetailDialog({
     return () => {
       cancelled = true;
     };
-  }, [extId]);
+  }, [extId, retry]);
 
   const latest = ext?.versions?.[0];
   const safeSourceUrl = safeExternalUrl(ext?.source_url);
@@ -86,6 +87,7 @@ export function DetailDialog({
               compact
               title="Could not load this extension"
               detail={error}
+              onRetry={() => setRetry(value => value + 1)}
             />
           </div>
         ) : ext ? (

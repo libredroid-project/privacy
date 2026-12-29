@@ -1,5 +1,6 @@
+import { moveScreenshot } from "@/lib/extension-actions";
 import { useEffect, useRef, useState } from "react";
-import { ExternalLink, ImagePlus, Loader2, Save, Trash2, Upload } from "lucide-react";
+import { ArrowLeft, ArrowRight, ExternalLink, ImagePlus, Loader2, Save, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -412,25 +413,30 @@ export function ListingEditor({
                       className="group relative overflow-hidden rounded-xl ring-1 ring-black/[0.07] dark:ring-white/[0.08]"
                     >
                       {safeShot ? (
-                        <img src={safeShot} alt="" className="aspect-video w-full object-cover" />
+                        <img src={safeShot} alt={`Screenshot ${index + 1}`} className="aspect-video w-full bg-zinc-100 object-contain dark:bg-white/[0.04]" />
                       ) : (
                         <div className="flex aspect-video w-full items-center justify-center bg-zinc-100 text-xs text-zinc-500 dark:bg-white/[0.04]">
                           Invalid URL
                         </div>
                       )}
-                      <button
-                        type="button"
-                        onClick={() =>
-                          set(
-                            "screenshots",
-                            form.screenshots.filter((_, item) => item !== index),
-                          )
-                        }
-                        className="absolute top-1.5 right-1.5 rounded-lg bg-black/75 p-1.5 text-white opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
-                        aria-label={`Remove screenshot ${index + 1}`}
-                      >
-                        <Trash2 className="size-3.5" />
-                      </button>
+                      <div className="flex items-center justify-between p-1 text-zinc-600 dark:text-zinc-400">
+                        <button type="button" disabled={index === 0 || uploading !== null} aria-label={`Move screenshot ${index + 1} left`}
+                          className="rounded-lg p-2 hover:bg-zinc-500/10 disabled:opacity-30"
+                          onClick={() => set("screenshots", moveScreenshot(form.screenshots,index,index-1))}>
+                          <ArrowLeft className="size-4" />
+                        </button>
+                        <button type="button" disabled={index === form.screenshots.length-1 || uploading !== null}
+                          aria-label={`Move screenshot ${index + 1} right`} className="rounded-lg p-2 hover:bg-zinc-500/10 disabled:opacity-30"
+                          onClick={() => set("screenshots", moveScreenshot(form.screenshots,index,index+1))}>
+                          <ArrowRight className="size-4" />
+                        </button>
+                        <button type="button" disabled={uploading !== null}
+                          onClick={() => set("screenshots", form.screenshots.filter((_, item) => item !== index))}
+                          className="rounded-lg p-2 hover:bg-red-500/10 hover:text-red-500"
+                          aria-label={`Remove screenshot ${index + 1}`}>
+                          <Trash2 className="size-4" />
+                        </button>
+                      </div>
                     </div>
                   );
                 })}
