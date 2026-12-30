@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
+import village from "@/assets/benchmarks/village.webp";
 import {
   Check,
   ChevronDown,
@@ -27,33 +28,6 @@ import {
 import { cn } from "@/lib/utils";
 
 const PLAY_URL = "https://play.google.com/store/apps/details?id=eu.kodanetwork.mchost";
-
-const TESTED_DEVICES = [
-  {
-    name: "Xiaomi 17 Ultra",
-    role: "Primary reference device",
-    src: "/assets/devices/xiaomi-17-ultra.jpg",
-    pos: "object-center",
-  },
-  {
-    name: "Pixel 10 Pro",
-    role: "Tensor ARM64 testbed",
-    src: "/assets/devices/pixel-10-pro.jpg",
-    pos: "object-center",
-  },
-  {
-    name: "OPPO Find X9",
-    role: "Background persistence check",
-    src: "/assets/devices/oppo-find-x9.jpg",
-    pos: "object-[50%_18%]",
-  },
-  {
-    name: "Xiaomi 14T Pro",
-    role: "Thermal & battery baseline",
-    src: "/assets/devices/xiaomi-14t-pro.jpg",
-    pos: "object-center",
-  },
-];
 
 const APP_SCREENS: {
   id: StageViewId;
@@ -129,6 +103,18 @@ export function LandingPage() {
   const [activeEngine, setActiveEngine] = useState<EngineId>("paper");
   const [activeView, setActiveView] = useState<StageViewId>("dashboard");
 
+  const [webglFallback, setWebglFallback] = useState(false);
+  const onFallback = useCallback(() => {
+    setWebglFallback(true);
+    setActiveView(view => view === "rear" || view === "side" || view === "cutaway" ? "dashboard" : view);
+  }, []);
+
+  function inspectView(view: StageViewId) {
+    setActiveView(view);
+    const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
+    document.getElementById("phone-preview")?.scrollIntoView({ block: "center", behavior });
+  }
+
   return (
     <div className="min-h-svh overflow-x-clip bg-black text-zinc-100">
       <SiteHeader active="overview" />
@@ -137,6 +123,8 @@ export function LandingPage() {
           activeEngine={activeEngine}
           activeView={activeView}
           onViewChange={setActiveView}
+          webglFallback={webglFallback}
+          onFallback={onFallback}
         />
         <EngineStripSection
           activeEngine={activeEngine}
@@ -146,22 +134,50 @@ export function LandingPage() {
         <DeveloperWorkbenchSection
           activeEngine={activeEngine}
           onEngineChange={setActiveEngine}
-          onInspectCutaway={() => {
-            setActiveView("cutaway");
-            window.scrollTo({ top: 0, behavior: "smooth" });
-          }}
+          onInspectCutaway={webglFallback ? undefined : () => inspectView("cutaway")}
         />
-        <RealAppSection
-          activeView={activeView}
-          onSelectScreen={(view) => {
-            setActiveView(view);
-            window.scrollTo({ top: 0, behavior: "smooth" });
-          }}
-        />
-        <HardwareProofSection />
+        <RealAppSection activeView={activeView} onSelectScreen={inspectView} />
+        <HostingBenchmarkSection />
         <FaqSection />
         <ClosingPosterSection />
       </main>
+      <p className="mx-auto max-w-6xl px-4 pb-8 text-center text-xs leading-5 text-zinc-400">
+        <span className="sm:hidden">3D animation by Gemini 4 Neon. </span>Phone model{" "}
+        <a
+          href="https://sketchfab.com/3d-models/free-xiaomi-17-pro-max-014f9880c8764d18b3f4f00aac165a5d"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-zinc-300 underline decoration-white/20 underline-offset-4 hover:text-white"
+        >
+          &quot;(Free) Xiaomi 17 pro max&quot;
+        </a>{" "}
+        by{" "}
+        <a
+          href="https://sketchfab.com/TahmidTauz"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-zinc-300 underline decoration-white/20 underline-offset-4 hover:text-white"
+        >
+          TahmidTauz
+        </a>{" "}
+        licensed under{" "}
+        <a
+          href="https://creativecommons.org/licenses/by/4.0/"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-zinc-300 underline decoration-white/20 underline-offset-4 hover:text-white"
+        >
+          CC BY 4.0
+        </a>{" "}
+        (see{" "}
+        <a
+          href="/licenses"
+          className="text-zinc-300 underline decoration-white/20 underline-offset-4 hover:text-white"
+        >
+          Licenses
+        </a>
+        ).
+      </p>
       <SiteFooter />
       <PlayDownloadFab />
     </div>
@@ -178,15 +194,15 @@ function EngineStripSection({
   onSelectEngine: (engine: EngineId) => void;
 }) {
   return (
-    <section className="mx-auto max-w-6xl px-4 pb-20 sm:px-6 sm:pb-28">
-      <div className="resend-arch px-4 pt-16 pb-6 sm:px-10">
+    <section className="mx-auto max-w-6xl px-4 pb-8 sm:px-6 sm:pb-28">
+      <div className="resend-arch px-1 pt-9 pb-6 sm:px-10 sm:pt-16">
         <p className="mx-auto max-w-md text-center text-[15px] leading-6 text-zinc-400">
           Nine real server cores running natively on Android ARM64.
           <br />
           OpenJDK 8 to 25 and Rust, zero rented servers.
         </p>
 
-        <div className="mx-auto mt-10 grid max-w-5xl grid-cols-3 gap-2.5 sm:grid-cols-5 lg:grid-cols-9">
+        <div className="mx-auto mt-10 grid max-w-5xl grid-cols-3 gap-2.5 lg:grid-cols-9">
           {ENGINES.map((engine) => {
             const active = engine.id === activeEngine;
             return (
@@ -247,7 +263,7 @@ function ResendCoreShowcaseSection({ activeEngine }: { activeEngine: EngineId })
   const spec = getEngineSpec(activeEngine);
 
   return (
-    <section className="relative overflow-hidden py-16 sm:py-24">
+    <section className="relative overflow-hidden py-8 sm:py-24">
       <div
         aria-hidden="true"
         className="resend-dot-grid pointer-events-none absolute inset-0 opacity-40"
@@ -327,7 +343,7 @@ function DeveloperWorkbenchSection({
 }: {
   activeEngine: EngineId;
   onEngineChange: (engine: EngineId) => void;
-  onInspectCutaway: () => void;
+  onInspectCutaway?: () => void;
 }) {
   const [tab, setTab] = useState<WorkbenchTab>("tunnel");
   const [rawName, setRawName] = useState("halloween");
@@ -360,7 +376,7 @@ function DeveloperWorkbenchSection({
   }
 
   return (
-    <section id="workbench" className="scroll-mt-20 py-16 sm:py-24">
+    <section id="workbench" className="scroll-mt-20 py-10 sm:py-24">
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <div className="mx-auto max-w-2xl text-center">
           <h2 className="resend-title font-display text-4xl font-medium tracking-[-0.035em] sm:text-5xl">
@@ -373,40 +389,43 @@ function DeveloperWorkbenchSection({
           </p>
         </div>
 
-        {/* Animated horizontal multi-switch */}
-        <div className="mt-10 flex justify-center">
+        <div className="mt-6 flex justify-center sm:mt-10">
           <AnimatedSwitch<WorkbenchTab>
             role="tablist"
             ariaLabel="Developer architecture workbench"
             value={tab}
             onChange={setTab}
             options={WORKBENCH_TABS}
-            className="justify-center"
+            className="justify-center max-sm:grid max-sm:w-full max-sm:grid-cols-2 max-sm:auto-rows-fr max-sm:rounded-[1.25rem] max-sm:[&>span]:rounded-2xl"
+            buttonClassName="max-sm:min-h-11 max-sm:rounded-2xl max-sm:px-1 max-sm:whitespace-normal"
           />
         </div>
 
         {/* Resend specular studio panel (no noisy gray wireframe box) */}
-        <div className="resend-glass-panel mx-auto mt-8 max-w-5xl overflow-hidden rounded-3xl">
-          <div className="flex flex-wrap items-center justify-between gap-3 bg-white/[0.025] px-5 py-3.5 sm:px-7">
+        <div className="resend-glass-panel mx-auto mt-4 max-w-5xl overflow-hidden rounded-3xl sm:mt-8">
+          <div className="flex flex-wrap items-center justify-between gap-2 bg-white/[0.025] px-4 py-2 sm:gap-3 sm:px-7 sm:py-3.5">
             <div className="flex items-center gap-2 font-mono text-xs text-zinc-400">
-              <span className="text-zinc-200">kodahosting</span>
-              <span aria-hidden="true" className="text-zinc-600">
+              <span className="hidden text-zinc-200 sm:inline">kodahosting</span>
+              <span aria-hidden="true" className="hidden text-zinc-600 sm:inline">
                 /
               </span>
               <span className="text-brand-ink">
                 {WORKBENCH_TABS.find((t) => t.id === tab)?.label}
               </span>
             </div>
-            <button
-              type="button"
-              onClick={onInspectCutaway}
-              className="koda-btn-pill h-8 px-3.5 text-xs whitespace-nowrap shrink-0"
-            >
-              Inspect 3D cutaway
-            </button>
+            {onInspectCutaway && (
+              <button
+                type="button"
+                onClick={onInspectCutaway}
+                className="koda-btn-pill h-11 shrink-0 px-3.5 text-xs whitespace-nowrap sm:h-8"
+              >
+                <span className="max-sm:hidden">Inspect 3D cutaway</span>
+                <span className="sm:hidden">3D cutaway</span>
+              </button>
+            )}
           </div>
 
-          <div className="min-w-0 p-6 sm:p-9">
+          <div className="@container min-w-0 p-4 sm:p-9">
             {tab === "tunnel" && (
               <div className="space-y-8">
                 <div className="max-w-xl">
@@ -436,9 +455,9 @@ function DeveloperWorkbenchSection({
                         onChange={(e) => setRawName(e.target.value)}
                         placeholder="survival"
                         maxLength={24}
-                        className="min-w-0 flex-1 bg-transparent px-4 py-2.5 font-mono text-sm text-white outline-none placeholder:text-zinc-600"
+                        className="min-w-0 flex-1 bg-transparent px-3 py-2.5 font-mono text-base sm:px-4 sm:text-sm text-white outline-none placeholder:text-zinc-600"
                       />
-                      <span className="bg-white/[0.04] px-4 py-2.5 font-mono text-sm text-brand-ink whitespace-nowrap">
+                      <span className="bg-white/[0.04] px-2 py-2.5 font-mono text-sm sm:px-4 text-brand-ink whitespace-nowrap">
                         .kodaserv.eu
                       </span>
                     </div>
@@ -469,7 +488,7 @@ function DeveloperWorkbenchSection({
                     <div className="mt-1 font-display text-sm font-medium text-white">
                       Android Phone
                     </div>
-                    <div className="mt-1.5 font-mono text-xs text-zinc-400">
+                    <div className="mt-1.5 font-mono text-xs text-zinc-400 wrap-anywhere">
                       ~/servers/{cleanSubdomain}
                     </div>
                   </div>
@@ -491,7 +510,7 @@ function DeveloperWorkbenchSection({
                     <div className="mt-1 font-display text-sm font-medium text-white">
                       Direct Join
                     </div>
-                    <div className="mt-1.5 truncate font-mono text-xs text-brand-ink">
+                    <div className="mt-1.5 font-mono text-xs text-brand-ink wrap-anywhere">
                       {fullAddress}
                     </div>
                   </div>
@@ -547,14 +566,14 @@ function DeveloperWorkbenchSection({
                 </div>
 
                 <div className="overflow-hidden rounded-2xl bg-black/80">
-                  <div className="flex items-center justify-between bg-white/[0.03] px-4 py-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 bg-white/[0.03] px-4 py-2.5 wrap-anywhere">
                     <span className="font-mono text-xs text-zinc-400">
                       .mcp.json · Preview for {fullAddress}
                     </span>
                     <button
                       type="button"
                       onClick={() => copyText("mcp", mcpJson)}
-                      className="inline-flex items-center gap-1.5 font-mono text-xs text-zinc-300 transition-colors hover:text-white"
+                      className="inline-flex min-h-11 items-center gap-1.5 font-mono text-xs text-zinc-300 sm:min-h-0 transition-colors hover:text-white"
                     >
                       {copiedKey === "mcp" ? (
                         <>
@@ -583,14 +602,15 @@ function DeveloperWorkbenchSection({
                     Nine engines. OpenJDK 8 to 25 and native Rust.
                   </h3>
                   <p className="mt-2 text-[14.5px] leading-7 text-zinc-400">
-                    Select any server core below to inspect its runtime profile and update the
-                    laser-etched ARM64 SoC inside the 3D phone cutaway above.
+                    Select a server core to see its runtime, memory requirements, and startup log.
                   </p>
                 </div>
 
                 <AnimatedSwitch<EngineId>
                   role="group"
                   ariaLabel="Select Minecraft server engine"
+                  className="@max-[56rem]:grid @max-[56rem]:w-full @max-[56rem]:grid-cols-3 @max-[56rem]:auto-rows-fr @max-[56rem]:rounded-[1.25rem] @max-[56rem]:[&>span]:rounded-2xl"
+                  buttonClassName="@max-[56rem]:min-h-11 @max-[56rem]:rounded-2xl @max-[56rem]:px-1 @max-[56rem]:whitespace-normal @max-sm:flex-col @max-sm:gap-1"
                   value={activeEngine}
                   onChange={onEngineChange}
                   size="sm"
@@ -601,7 +621,7 @@ function DeveloperWorkbenchSection({
                   }))}
                 />
 
-                <div className="grid gap-4 rounded-2xl bg-black/70 p-5 sm:grid-cols-3">
+                <div className="grid gap-4 rounded-2xl bg-black/70 p-5 wrap-anywhere md:grid-cols-3">
                   <div className="flex items-start gap-3">
                     <EngineIcon id={spec.id} name={spec.name} size="lg" className="mt-0.5" />
                     <div>
@@ -626,7 +646,7 @@ function DeveloperWorkbenchSection({
                   </div>
                 </div>
 
-                <div className="rounded-2xl bg-black/80 p-4 font-mono text-xs leading-6 text-zinc-300">
+                <div className="rounded-2xl bg-black/80 p-4 font-mono text-xs leading-6 text-zinc-300 wrap-anywhere">
                   {spec.bootLines.map((line) => (
                     <div key={line}>{line}</div>
                   ))}
@@ -699,9 +719,9 @@ function RealAppSection({
   onSelectScreen: (view: StageViewId) => void;
 }) {
   return (
-    <section id="app" className="scroll-mt-20 py-20 sm:py-28">
+    <section id="app" className="scroll-mt-20 py-10 sm:py-28">
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
-        <div className="resend-arch pt-16">
+        <div className="resend-arch pt-10 sm:pt-16">
           <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end">
             <div className="max-w-xl">
               <p className="text-sm font-medium text-brand-ink">Unedited Android capture</p>
@@ -709,7 +729,7 @@ function RealAppSection({
                 Nothing mocked. The real app on real silicon.
               </h2>
             </div>
-            <div className="flex items-center gap-4">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <a
                 href="/dashboard"
                 className="koda-btn-pill h-10 px-5 text-sm whitespace-nowrap shrink-0"
@@ -727,7 +747,7 @@ function RealAppSection({
           </div>
 
           {/* Pure-black editorial showcase: zero extra colored boxes behind the phone captures */}
-          <div className="mt-14 grid grid-cols-2 items-start gap-x-6 gap-y-12 sm:gap-x-10 lg:grid-cols-4">
+          <div className="mt-8 grid grid-cols-2 items-start gap-x-4 gap-y-8 sm:mt-14 sm:gap-x-10 sm:gap-y-12 lg:grid-cols-4">
             {/* 1. Unedited live boot video floating directly on pure black */}
             <div className="flex flex-col items-center text-center">
               <div className="relative w-full max-w-[232px] rounded-[2.1rem] bg-gradient-to-b from-zinc-500/60 via-zinc-800/50 to-zinc-600/60 p-[3px] shadow-[0_28px_64px_rgba(0,0,0,0.92)]">
@@ -780,7 +800,7 @@ function RealAppSection({
                     <p className="mt-1 text-xs leading-5 text-zinc-500">{screen.meta}</p>
                     {selected && (
                       <div className="mt-2 font-mono text-[11px] text-brand-ink">
-                        Active in 3D view
+                        Selected preview
                       </div>
                     )}
                   </div>
@@ -794,98 +814,41 @@ function RealAppSection({
   );
 }
 
-/* 4. Verified Pocket Hardware Strip */
-
-function HardwareProofSection() {
+function HostingBenchmarkSection() {
   return (
-    <section id="hardware" className="bg-black py-20 sm:py-28">
-      <div className="mx-auto max-w-6xl px-4 sm:px-6">
-        <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
-          <div className="max-w-xl">
-            <p className="text-sm font-medium text-brand-ink">Independent German engineering</p>
-            <h2 className="resend-title mt-2 font-display text-4xl font-medium tracking-[-0.035em] sm:text-5xl">
-              Plainly, a phone in a room.
-            </h2>
-          </div>
-          <p className="max-w-md text-[15px] leading-7 text-zinc-400">
-            Built by one independent developer around real pocket hardware instead of rented racks.
-            Database, reverse-proxy relay, and GDPR jurisdiction sit in Germany.
+    <section id="hardware" className="mx-auto max-w-6xl scroll-mt-20 px-4 py-8 sm:px-6 sm:py-14">
+      <div className="relative isolate overflow-hidden rounded-3xl bg-zinc-950">
+        <img
+          src={village}
+          loading="lazy"
+          alt=""
+          width={1056}
+          height={516}
+          className="absolute inset-x-0 top-0 -z-20 h-52 w-full object-cover md:inset-y-0 md:left-auto md:h-full md:w-2/3"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-0 top-0 -z-10 h-52 bg-linear-to-t from-zinc-950 via-zinc-950/30 to-transparent md:inset-0 md:h-full md:bg-linear-to-r md:from-35% md:via-zinc-950/85 md:via-50%"
+        />
+        <div className="px-5 pt-40 pb-6 sm:px-9 sm:pb-9 md:max-w-[58%] md:p-12">
+          <p className="text-sm font-medium text-brand-ink">Minecraft hosting benchmark</p>
+          <h2 className="mt-2 text-balance font-display text-3xl font-medium tracking-[-0.035em] text-white sm:text-4xl lg:text-5xl">
+            How many players can your phone host?
+          </h2>
+          <p className="mt-4 max-w-md text-[15px] leading-6 text-zinc-300">
+            The benchmark adds simulated players to a private Minecraft server on your phone
+            and measures when the server starts to lag.
           </p>
-        </div>
-
-        {/* Full-color 3:4 portrait photographs so every tested phone is unmistakably clear */}
-        <div className="mt-12 grid grid-cols-2 gap-5 sm:gap-7 md:grid-cols-4">
-          {TESTED_DEVICES.map((device) => (
-            <figure key={device.name} className="group">
-              <div className="overflow-hidden rounded-2xl bg-zinc-950">
-                <img
-                  src={device.src}
-                  alt={device.name}
-                  loading="lazy"
-                  className={cn(
-                    "aspect-[3/4] w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]",
-                    device.pos,
-                  )}
-                />
-              </div>
-              <figcaption className="mt-3.5">
-                <div className="font-display text-[15px] font-medium text-zinc-100">
-                  {device.name}
-                </div>
-                <div className="mt-0.5 text-xs text-zinc-500">{device.role}</div>
-              </figcaption>
-            </figure>
-          ))}
-        </div>
-
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-4 text-xs text-zinc-500">
-          <div className="space-y-1">
-            <p>
-              Device photographs from Wikimedia Commons, shown for identification only; all rights
-              belong to the respective manufacturers.
-            </p>
-            <p>
-              3D smartphone model{" "}
-              <a
-                href="https://sketchfab.com/3d-models/free-xiaomi-17-pro-max-014f9880c8764d18b3f4f00aac165a5d"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-zinc-300 underline decoration-white/20 underline-offset-4 hover:text-white"
-              >
-                &quot;(Free) Xiaomi 17 pro max&quot;
-              </a>{" "}
-              by{" "}
-              <a
-                href="https://sketchfab.com/TahmidTauz"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-zinc-300 underline decoration-white/20 underline-offset-4 hover:text-white"
-              >
-                TahmidTauz
-              </a>{" "}
-              licensed under{" "}
-              <a
-                href="https://creativecommons.org/licenses/by/4.0/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-zinc-300 underline decoration-white/20 underline-offset-4 hover:text-white"
-              >
-                CC BY 4.0
-              </a>{" "}
-              (see{" "}
-              <a
-                href="/licenses"
-                className="text-zinc-300 underline decoration-white/20 underline-offset-4 hover:text-white"
-              >
-                Licenses
-              </a>
-              ).
-            </p>
+          <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm font-medium max-[360px]:flex-col max-[360px]:items-stretch">
+            <a href="/benchmarks#rankings" className="koda-btn-black h-11 px-4">
+              View rankings
+              <ChevronRight className="size-4 text-brand-ink" />
+            </a>
+            <a href="/benchmarks#run" className="inline-flex min-h-11 items-center justify-center gap-1 text-zinc-300 hover:text-white">
+              Test my phone
+              <ChevronRight className="size-3.5 opacity-70" />
+            </a>
           </div>
-          <span className="inline-flex items-center gap-1.5 font-medium text-zinc-300">
-            <ShieldCheck className="size-3.5 text-brand-ink" />
-            P.R.A.E.T.O.R. verified security
-          </span>
         </div>
       </div>
     </section>
@@ -898,7 +861,7 @@ function FaqSection() {
   const [openIndex, setOpenIndex] = useState<number | null>(0);
 
   return (
-    <section id="faq" className="scroll-mt-20 bg-black py-20 sm:py-28">
+    <section id="faq" className="scroll-mt-20 bg-black py-12 sm:py-28">
       <div className="mx-auto grid max-w-6xl gap-12 px-4 sm:px-6 lg:grid-cols-12">
         <div className="lg:col-span-4">
           <p className="text-sm font-medium text-brand-ink">Technical FAQ</p>

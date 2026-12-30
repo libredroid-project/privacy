@@ -57,7 +57,7 @@ export function KodaResendCube({ pulseKey, className }: Props) {
       data-testid="koda-resend-cube-canvas"
       aria-label="Interactive 3D machined obsidian server core sculpture. Drag to rotate."
       className={cn(
-        "cursor-grab touch-pan-y select-none active:cursor-grabbing",
+        "cursor-grab touch-pan-y touch-pinch-zoom select-none active:cursor-grabbing",
         className,
       )}
     />

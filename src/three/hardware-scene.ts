@@ -113,8 +113,8 @@ export function mountHardwareScene(params: HardwareSceneParams): HardwareSceneCo
   const { container, reducedMotion, onReady, onContextLost } = params;
   const isSoftwareGl = detectSoftwareGl();
 
-  const width = Math.max(container.clientWidth, 300);
-  const height = Math.max(container.clientHeight, 360);
+  const width = Math.max(container.clientWidth, 1);
+  const height = Math.max(container.clientHeight, 1);
 
   const scene = new THREE.Scene();
   scene.background = null;
@@ -1653,6 +1653,8 @@ export function mountHardwareScene(params: HardwareSceneParams): HardwareSceneCo
   tunnelGroup.add(packetMesh);
 
   const controls = new OrbitControls(camera, renderer.domElement);
+  // OrbitControls sets touch-action: none on the canvas itself. Leave vertical swipes to the page.
+  renderer.domElement.style.touchAction = "pan-y pinch-zoom";
   controls.enablePan = false;
   controls.enableZoom = false;
   controls.enableDamping = !isSoftwareGl;
@@ -1728,8 +1730,8 @@ export function mountHardwareScene(params: HardwareSceneParams): HardwareSceneCo
   const resizeObserver = new ResizeObserver((entries) => {
     const entry = entries[0];
     if (!entry) return;
-    const w = Math.max(Math.floor(entry.contentRect.width), 260);
-    const h = Math.max(Math.floor(entry.contentRect.height), 320);
+    const w = Math.max(Math.floor(entry.contentRect.width), 1);
+    const h = Math.max(Math.floor(entry.contentRect.height), 1);
     isCompact = w < 768;
     camera.aspect = w / h;
     camera.updateProjectionMatrix();

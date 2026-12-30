@@ -27,7 +27,7 @@ export function Brand({ size = "md" }: { size?: "sm" | "md" }) {
   return (
     <a
       href="/"
-      className="inline-flex shrink-0 items-center gap-2.5 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white/40"
+      className="inline-flex shrink-0 items-center gap-1 min-[360px]:gap-2.5 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white/40"
     >
       <img
         src="/assets/logo.png"
@@ -55,7 +55,7 @@ export function SiteHeader({ active, auth }: Props) {
 
   return (
     <header className="site-header-fixed fixed inset-x-0 top-0 z-40 bg-black/80 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-4 sm:gap-4 sm:px-6">
         <Brand />
 
         <nav aria-label="Main navigation" className="hidden items-center gap-5 lg:flex lg:gap-8">
@@ -77,19 +77,19 @@ export function SiteHeader({ active, auth }: Props) {
           })}
         </nav>
 
-        <div className="flex shrink-0 items-center gap-2.5">
+        <div className="flex shrink-0 items-center gap-1 min-[360px]:gap-2.5">
           {auth ? (
             <button
               type="button"
               onClick={auth.signedIn ? auth.onSignOut : auth.onSignIn}
-              className="koda-btn-pill h-9 px-4 text-[13.5px] whitespace-nowrap shrink-0"
+              className="koda-btn-pill h-9 px-2 text-[13.5px] min-[360px]:px-4 whitespace-nowrap shrink-0"
             >
               {auth.signedIn ? "Sign out" : "Sign in"}
             </button>
           ) : (
             <a
               href="/dashboard"
-              className="koda-btn-pill h-9 px-4 text-[13.5px] whitespace-nowrap shrink-0"
+              className="koda-btn-pill h-9 px-2 text-[13.5px] min-[360px]:px-4 whitespace-nowrap shrink-0"
             >
               Dashboard
             </a>
@@ -107,7 +107,7 @@ export function SiteHeader({ active, auth }: Props) {
       </div>
 
       {open && (
-        <div className="bg-[#060608] px-4 py-4 lg:hidden">
+        <div className="max-h-[calc(100dvh-4rem)] overflow-y-auto bg-[#060608] px-4 py-4 lg:hidden">
           <div className="flex flex-col gap-1">
             {NAV.map((item) => (
               <a

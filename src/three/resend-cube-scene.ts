@@ -218,6 +218,8 @@ export function mountResendCubeScene(params: ResendCubeParams): ResendCubeContro
   scene.add(haloRing);
 
   const controls = new OrbitControls(camera, renderer.domElement);
+  // OrbitControls sets touch-action: none on the canvas itself. Leave vertical swipes to the page.
+  renderer.domElement.style.touchAction = "pan-y pinch-zoom";
   controls.enablePan = false;
   controls.enableZoom = false;
   controls.enableDamping = !isSoftwareGl;

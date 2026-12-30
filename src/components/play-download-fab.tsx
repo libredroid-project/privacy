@@ -68,10 +68,10 @@ export function PlayDownloadFab() {
         aria-haspopup="dialog"
         aria-expanded={open}
         data-testid="play-qr-fab"
-        className="koda-btn-black fixed right-5 bottom-5 z-40 h-11 gap-2.5 px-3.5 text-[13.5px] shadow-[0_12px_36px_rgba(0,0,0,0.72),0_0_0_1px_rgba(255,255,255,0.12)] sm:right-6 sm:bottom-6 sm:px-4"
+        className="koda-btn-black fixed right-6 bottom-6 z-40 hidden h-11 gap-2.5 px-4 md:inline-flex text-[13.5px] shadow-[0_12px_36px_rgba(0,0,0,0.72),0_0_0_1px_rgba(255,255,255,0.12)]"
       >
         <QrCode className="size-4 shrink-0 text-brand-ink" aria-hidden="true" />
-        <span className="hidden sm:inline whitespace-nowrap">Download App</span>
+        <span className="whitespace-nowrap">Download App</span>
       </button>
 
       <Dialog open={open} onOpenChange={setOpen}>
