@@ -13,6 +13,18 @@ export type AppScreenId = "dashboard" | "console" | "files";
 
 export type StageViewId = AppScreenId | "cutaway";
 
+// The app screenshots include a phone frame. The video and 3D model use the display inside it.
+export const APP_CAPTURE = {
+  width: 1282, height: 2681,
+  display: { left: 37, top: 36, width: 1200, height: 2608 },
+} as const;
+
+export const APP_SCREEN_SOURCES: Record<AppScreenId, string> = {
+  dashboard: "/assets/app/dashboard.webp",
+  console: "/assets/app/console.webp",
+  files: "/assets/app/files.webp",
+};
+
 export interface EngineSpec {
   id: EngineId;
   name: string;
@@ -136,7 +148,7 @@ export const ENGINES: EngineSpec[] = [
       "[22:59:10] koda-daemon: selected OpenJDK 8 for Forge 1.12.2",
       "[22:59:11] [Server thread/INFO] [FML]: 64 mods active",
       "[22:59:12] [Server thread/INFO] [FML]: World loaded (6144 MB)",
-      "[22:59:13] frpc-de-fra: bound -> halloween.kodaserv.eu",
+      "[22:59:13] frpc-de-fra: bound -> wrenmoor.kodaserv.eu",
     ],
   },
   {

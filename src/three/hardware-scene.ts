@@ -3,6 +3,8 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import {
+  APP_CAPTURE,
+  APP_SCREEN_SOURCES,
   cutawayLayers,
   damp,
   getEngineSpec,
@@ -39,12 +41,6 @@ export interface HardwareSceneController {
   resetCamera: () => void;
   dispose: () => void;
 }
-
-const SCREEN_SOURCES: Record<AppScreenId, string> = {
-  dashboard: "/assets/app/dashboard.webp",
-  console: "/assets/app/console.webp",
-  files: "/assets/app/files.webp",
-};
 
 const BUNDLED_GLB_MODELS = import.meta.glob("../assets/models/*.glb", {
   query: "?url",
@@ -198,24 +194,27 @@ export function mountHardwareScene(params: HardwareSceneParams): HardwareSceneCo
     return t;
   };
 
-  // Load REAL KodaHosting Android app screenshots with clean bezel-trimmed UVs
+  // Load only the selected app view. Keep the last screen visible while the next decodes.
   const loader = new THREE.TextureLoader();
-  const screenTextures: Record<AppScreenId, THREE.Texture> = {
-    dashboard: trackTex(loader.load(SCREEN_SOURCES.dashboard)),
-    console: trackTex(loader.load(SCREEN_SOURCES.console)),
-    files: trackTex(loader.load(SCREEN_SOURCES.files)),
-  };
-
-  (Object.values(screenTextures) as THREE.Texture[]).forEach((tex) => {
+  const screenTextures: Partial<Record<AppScreenId, THREE.Texture>> = {};
+  function screenTexture(id: AppScreenId) {
+    const cached = screenTextures[id];
+    if (cached) return cached;
+    const tex = trackTex(loader.load(APP_SCREEN_SOURCES[id], undefined, undefined, () => {
+      delete screenTextures[id];
+      if (!disposed && selectedTexture === tex) onContextLost?.();
+    }));
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = maxAnisotropy;
-    tex.wrapS = THREE.ClampToEdgeWrapping;
-    tex.wrapT = THREE.ClampToEdgeWrapping;
-    tex.repeat.set(0.892, 0.936);
-    tex.offset.set(0.054, 0.033);
-    tex.minFilter = THREE.LinearMipmapLinearFilter;
-    tex.magFilter = THREE.LinearFilter;
-  });
+    const { width, height, display } = APP_CAPTURE;
+    tex.repeat.set(display.width / width, display.height / height);
+    // UVs start at the bottom left.
+    tex.offset.set(display.left / width, (height - display.top - display.height) / height);
+    screenTextures[id] = tex;
+    return tex;
+  }
+
+  let selectedTexture = screenTexture(initialPose.screen);
 
   const brushedMap = trackTex(createBrushedMetalTexture(maxAnisotropy));
   const shadowMap = trackTex(createContactShadowTexture());
@@ -505,7 +504,7 @@ export function mountHardwareScene(params: HardwareSceneParams): HardwareSceneCo
 
   const oledMat = trackMat(
     new THREE.MeshBasicMaterial({
-      map: screenTextures.dashboard,
+      map: selectedTexture,
       toneMapped: false,
     }),
   );
@@ -1550,8 +1549,7 @@ export function mountHardwareScene(params: HardwareSceneParams): HardwareSceneCo
   function applyStageView(view: StageViewId) {
     currentView = view;
     const pose = solveStagePose(view, isCompact);
-    oledMat.map = screenTextures[pose.screen];
-    oledMat.needsUpdate = true;
+    selectedTexture = screenTexture(pose.screen);
     targetCamPos.set(pose.cameraPos.x, pose.cameraPos.y, pose.cameraPos.z);
     targetLookAt.set(pose.cameraTarget.x, pose.cameraTarget.y, pose.cameraTarget.z);
     transitioningCamera = true;
@@ -1658,8 +1656,9 @@ export function mountHardwareScene(params: HardwareSceneParams): HardwareSceneCo
     }
     controls.update();
 
+    if (selectedTexture.image) oledMat.map = selectedTexture;
     renderer.render(scene, camera);
-    if (firstFrame) {
+    if (firstFrame && selectedTexture.image) {
       firstFrame = false;
       onReady?.();
     }

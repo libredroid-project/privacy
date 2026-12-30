@@ -1,6 +1,6 @@
-// Share visibility handling between the two WebGL scenes. Each subscription
+// Share visibility handling across WebGL scenes and the app recording. Each subscription
 // owns exactly one observer and never needs a timer to check for visibility.
-function watchVisibility(container: Element, margin: number, change: (visible: boolean) => void) {
+export function watchVisibility(container: Element, margin: number, change: (visible: boolean) => void) {
   let inView = typeof IntersectionObserver === "undefined";
   let visible = false;
   let watching = true;

@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import village from "@/assets/benchmarks/village.webp";
 import {
   Check,
@@ -8,6 +8,8 @@ import {
   Cpu,
   Globe,
   Lock,
+  Pause,
+  Play,
   ShieldCheck,
   Terminal,
 } from "lucide-react";
@@ -19,39 +21,39 @@ import { SiteFooter } from "@/components/site-footer";
 import { Koda3DStage } from "@/components/koda-3d-stage";
 import { PlayDownloadFab } from "@/components/play-download-fab";
 import {
+  APP_CAPTURE,
+  APP_SCREEN_SOURCES,
   ENGINES,
   getEngineSpec,
   sanitizeSubdomain,
+  type AppScreenId,
   type EngineId,
   type StageViewId,
 } from "@/three/choreography";
+import { watchVisibility } from "@/three/scene-loop";
 import { cn } from "@/lib/utils";
 
 const PLAY_URL = "https://play.google.com/store/apps/details?id=eu.kodanetwork.mchost";
 
 const APP_SCREENS: {
-  id: StageViewId;
+  id: AppScreenId;
   title: string;
-  src: string;
   alt: string;
 }[] = [
   {
     id: "dashboard",
     title: "Server Dashboard",
-    src: "/assets/app/dashboard.webp",
-    alt: "KodaHosting Android app dashboard showing uptime, Forge 1.12.2, OpenJDK 8, join address halloween.kodaserv.eu, and start/stop/restart controls",
+    alt: "Wrenmoor dashboard showing 20 TPS, memory usage and the Java join address wrenmoor.kodaserv.eu",
   },
   {
     id: "console",
     title: "Live Console",
-    src: "/assets/app/console.webp",
-    alt: "KodaHosting Android app live Minecraft console showing Forge server output, copy log, clear, and command bar",
+    alt: "Live Forge logs and the command field in the Wrenmoor console",
   },
   {
     id: "files",
     title: "Local File Manager",
-    src: "/assets/app/files.webp",
-    alt: "KodaHosting Android app file manager showing ~/servers// with world, plugins, server.properties, and jar files",
+    alt: "Wrenmoor server folders including logs, mods, playerdata and plugins",
   },
 ];
 
@@ -324,7 +326,7 @@ function DeveloperWorkbenchSection({
   onInspectCutaway?: () => void;
 }) {
   const [tab, setTab] = useState<WorkbenchTab>("tunnel");
-  const [rawName, setRawName] = useState("halloween");
+  const [rawName, setRawName] = useState("wrenmoor");
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const cleanSubdomain = sanitizeSubdomain(rawName);
@@ -669,7 +671,79 @@ function DeveloperWorkbenchSection({
   );
 }
 
-/* 3. Real Unedited Android App Capture & Screens (borderless tonal showcase) */
+function StartupRecording() {
+  const { width, height, display } = APP_CAPTURE;
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const pausedByUser = useRef(false);
+  const [playing, setPlaying] = useState(false);
+
+  useEffect(() => {
+    const video = videoRef.current!;
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const stop = watchVisibility(video, 0, (visible) => {
+      if (!visible) {
+        video.pause();
+        return;
+      }
+      if (!video.poster) video.poster = "/assets/app/terminal-poster.webp";
+      if (!motion.matches && !pausedByUser.current) {
+        // Autoplay may be blocked. Leave the play button available in that case.
+        void video.play().catch(() => {});
+      }
+    });
+    const onMotionChange = () => { if (motion.matches) video.pause(); };
+    motion.addEventListener("change", onMotionChange);
+    return () => {
+      stop();
+      motion.removeEventListener("change", onMotionChange);
+      video.pause();
+    };
+  }, []);
+
+  function togglePlayback() {
+    const video = videoRef.current!;
+    pausedByUser.current = !video.paused;
+    if (video.paused) void video.play().catch(() => {});
+    else video.pause();
+  }
+
+  return (
+    <button
+      type="button"
+      aria-label={playing ? "Pause server startup video" : "Play server startup video"}
+      onClick={togglePlayback}
+      className="group relative block w-full max-w-[232px] rounded-[17%/8%] bg-contain bg-no-repeat focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink"
+      style={{
+        aspectRatio: width / height,
+        backgroundImage: "url(" + APP_SCREEN_SOURCES.dashboard + ")",
+      }}
+    >
+      <video
+        ref={videoRef}
+        src="/assets/app/terminal.mp4"
+        loop
+        muted
+        playsInline
+        preload="none"
+        onPlaying={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+        className="absolute rounded-[15%/7%] bg-black object-contain"
+        style={{
+          left: (100 * display.left) / width + "%",
+          top: (100 * display.top) / height + "%",
+          width: (100 * display.width) / width + "%",
+          height: (100 * display.height) / height + "%",
+        }}
+      />
+      <span className={cn(
+        "absolute inset-0 m-auto grid size-11 place-items-center rounded-full bg-black/80 text-white ring-1 ring-white/25 motion-safe:transition-opacity",
+        playing && "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100",
+      )}>
+        {playing ? <Pause className="size-5" /> : <Play className="size-5" />}
+      </span>
+    </button>
+  );
+}
 
 function RealAppSection({
   activeView,
@@ -705,25 +779,9 @@ function RealAppSection({
             </div>
           </div>
 
-          {/* Pure-black editorial showcase: zero extra colored boxes behind the phone captures */}
           <div className="mt-8 grid grid-cols-2 items-start gap-x-4 gap-y-8 sm:mt-14 sm:gap-x-10 sm:gap-y-12 lg:grid-cols-4">
-            {/* 1. Unedited live boot video floating directly on pure black */}
             <div className="flex flex-col items-center text-center">
-              <div className="relative w-full max-w-[232px] rounded-[2.1rem] bg-gradient-to-b from-zinc-500/60 via-zinc-800/50 to-zinc-600/60 p-[3px] shadow-[0_28px_64px_rgba(0,0,0,0.92)]">
-                <div className="overflow-hidden rounded-[1.95rem] bg-black">
-                  <video
-                    src="/assets/app/terminal.mp4"
-                    poster="/assets/app/terminal-poster.webp"
-                    autoPlay
-                    loop
-                    muted
-                    playsInline
-                    preload="metadata"
-                    aria-label="Screen recording of the KodaHosting console starting a real Minecraft server on Android"
-                    className="block w-full bg-black"
-                  />
-                </div>
-              </div>
+              <StartupRecording />
               <div className="mt-5 max-w-[232px]">
                 <div className="inline-flex items-center gap-1.5 font-display text-[15px] font-medium text-white">
                   <Terminal className="size-3.5 text-brand-ink" />
@@ -732,7 +790,6 @@ function RealAppSection({
               </div>
             </div>
 
-            {/* 2-4. Real Android screenshots floating directly on pure black */}
             {APP_SCREENS.map((screen) => {
               const selected = activeView === screen.id;
               return (
@@ -744,7 +801,9 @@ function RealAppSection({
                   className="group flex flex-col items-center bg-transparent text-center rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink"
                 >
                   <img
-                    src={screen.src}
+                    src={APP_SCREEN_SOURCES[screen.id]}
+                    width={APP_CAPTURE.width}
+                    height={APP_CAPTURE.height}
                     alt={screen.alt}
                     loading="lazy"
                     className="w-full max-w-[232px] drop-shadow-[0_28px_48px_rgba(0,0,0,0.95)] transition-transform duration-300 group-hover:-translate-y-1.5"

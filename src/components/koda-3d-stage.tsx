@@ -3,7 +3,7 @@ import { ChevronRight, Layers, RotateCcw } from "lucide-react";
 import { AnimatedSwitch } from "@/components/animated-switch";
 import { deferScene } from "@/three/scene-loop";
 import type { HardwareSceneController } from "@/three/hardware-scene";
-import type { EngineId, StageViewId } from "@/three/choreography";
+import { APP_SCREEN_SOURCES, type EngineId, type StageViewId } from "@/three/choreography";
 
 const PLAY_URL = "https://play.google.com/store/apps/details?id=eu.kodanetwork.mchost";
 
@@ -117,13 +117,7 @@ export function Koda3DStage({ activeEngine, activeView, onViewChange, webglFallb
             <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_closest-side,rgba(114,159,192,0.15),transparent)]" />
             {!ready || webglFallback ? (
               <img
-                src={
-                  activeView === "console"
-                    ? "/assets/app/console.webp"
-                    : activeView === "files"
-                      ? "/assets/app/files.webp"
-                      : "/assets/app/dashboard.webp"
-                }
+                src={APP_SCREEN_SOURCES[activeView === "cutaway" ? "dashboard" : activeView]}
                 alt={`KodaHosting Android app · ${currentMeta.label}`}
                 fetchPriority="high"
                 className="pointer-events-none absolute max-h-[92%] max-w-full rounded-[2rem] shadow-2xl"
