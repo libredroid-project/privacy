@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import {
+  cutawayLayers,
   damp,
   getEngineSpec,
   solveStagePose,
@@ -56,11 +57,6 @@ function pickBundledGlbLoader(): (() => Promise<string>) | null {
   const preferred = keys.find((key) => /xiaomi_17_pro_max\.glb$/i.test(key));
   return BUNDLED_GLB_MODELS[preferred ?? keys[0]] ?? null;
 }
-
-const _pos = new THREE.Vector3();
-const _tan = new THREE.Vector3();
-const _up = new THREE.Vector3(0, 1, 0);
-const _dummy = new THREE.Object3D();
 
 function detectSoftwareGl(): boolean {
   try {
@@ -131,7 +127,8 @@ export function mountHardwareScene(params: HardwareSceneParams): HardwareSceneCo
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.06;
-  renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+  // Keep the narrow frame and small app text legible on standard-density monitors.
+  renderer.setPixelRatio(isSoftwareGl ? 1.25 : THREE.MathUtils.clamp(window.devicePixelRatio, 1.5, 2));
   renderer.setSize(width, height);
   renderer.setClearColor(0x000000, 0);
   renderer.domElement.style.display = "block";
@@ -141,12 +138,10 @@ export function mountHardwareScene(params: HardwareSceneParams): HardwareSceneCo
 
   const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
 
-  // Custom nocturnal moonlit room environment map (replaces bright daytime RoomEnvironment)
-  // Matches the diagonal upper-left moonlight shafts in the dark room so metallic edges,
-  // emerald back glass, and camera lenses reflect realistic cool silver-blue moonlight.
+  // Narrow studio lights define the metal edges while the screen stays dark.
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envScene = new THREE.Scene();
-  envScene.background = new THREE.Color(0x03050a);
+  envScene.background = new THREE.Color(0x343b48);
 
   const envDisposables: Array<THREE.BufferGeometry | THREE.Material> = [];
   const addEnvPanel = (
@@ -166,14 +161,11 @@ export function mountHardwareScene(params: HardwareSceneParams): HardwareSceneCo
     envDisposables.push(geo, mat);
   };
 
-  // Primary high-left moonlight window panel aligned with the diagonal lunar beams
-  addEnvPanel(6.5, 9.5, 0xc2dcff, 4.4, [-8.2, 7.2, 5.6]);
-  // Soft elongated upper-left lunar rim strip for rear backplate & camera plateau highlights
-  addEnvPanel(5.2, 7.5, 0x8eb8f0, 2.5, [-6.4, 4.8, -6.5]);
-  // Subtle midnight zenith skylight so top chamfers catch cool lunar sheen
-  addEnvPanel(8.0, 5.0, 0x3b5c8c, 1.35, [-1.5, 9.5, 0.5]);
-  // Very faint cool shadow-side wall bounce (keeps dark room realism with zero warm hotspots)
-  addEnvPanel(7.0, 7.0, 0x1a2b46, 0.75, [8.5, 1.2, 3.2]);
+  addEnvPanel(5, 9, 0xe7f3ff, 4.2, [-7, 5, 5]);
+  addEnvPanel(1.4, 12, 0xfcfdff, 6, [5, 1, -6]);
+  addEnvPanel(3, 10, 0xa2c9fa, 3.4, [-6, 1, -5]);
+  addEnvPanel(7, 2, 0xffffff, 3, [0, 7, 1]);
+  addEnvPanel(2, 8, 0xffe6d3, 2, [6, -2, 4]);
 
   const envTarget = pmrem.fromScene(envScene, 0.04);
   scene.environment = envTarget.texture;
@@ -181,30 +173,13 @@ export function mountHardwareScene(params: HardwareSceneParams): HardwareSceneCo
   envDisposables.forEach((d) => d.dispose());
   pmrem.dispose();
 
-  // Physically aligned nocturnal moonlight lighting rig (zero warm sunlight / orange bulbs)
-  // Primary moonlight streaming from the upper-left matching the CSS lunar beams
-  const moonKeyLight = new THREE.DirectionalLight(0xc2dcff, 2.35);
-  moonKeyLight.position.set(-5.6, 6.4, 4.6);
-  scene.add(moonKeyLight);
-
-  // Cool midnight sky above, deep shadowed floor below
-  const nightFillLight = new THREE.HemisphereLight(0x88b0e6, 0x04070e, 0.56);
-  scene.add(nightFillLight);
-
-  // Consistent upper-left moonlight illuminating the rear camera plateau & emerald back when rotated
-  const moonBackKey = new THREE.DirectionalLight(0xb2d2ff, 1.8);
-  moonBackKey.position.set(-4.4, 5.0, -4.8);
-  scene.add(moonBackKey);
-
-  // Grazing lunar highlight along the left flat aluminum rail and side hardware buttons
-  const moonSideLight = new THREE.DirectionalLight(0xd4e6ff, 1.25);
-  moonSideLight.position.set(-5.2, 2.8, 1.8);
-  scene.add(moonSideLight);
-
-  // Subtle cool nocturnal ambient bounce on the shadow side (keeps Side view backplate readable)
-  const nightBounceLight = new THREE.DirectionalLight(0x6389bd, 0.85);
-  nightBounceLight.position.set(4.5, 1.8, 2.8);
-  scene.add(nightBounceLight);
+  // The cutaway exposes two sides of each part. Light both faces of the assembly.
+  const key = new THREE.DirectionalLight(0xfffaf5, 2.45);
+  key.position.set(-4, 6, 5);
+  const rim = new THREE.DirectionalLight(0xb6d9ff, 3.2);
+  rim.position.set(4, 2, -4);
+  const fill = new THREE.HemisphereLight(0xe4efff, 0x909aab, 1.1);
+  scene.add(key, rim, fill);
 
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
@@ -492,8 +467,8 @@ export function mountHardwareScene(params: HardwareSceneParams): HardwareSceneCo
     new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
       map: vaporChamberMap,
-      metalness: 0.86,
-      roughness: 0.26,
+      metalness: 0.58,
+      roughness: 0.4,
       anisotropy: 0.72,
       bumpMap: brushedMap,
       bumpScale: 0.0022,
@@ -551,7 +526,7 @@ export function mountHardwareScene(params: HardwareSceneParams): HardwareSceneCo
       metalness: 0.0,
       roughness: 0.03,
       transparent: true,
-      opacity: 0.055,
+      opacity: 0.018,
       clearcoat: 1.0,
       clearcoatRoughness: 0.03,
       depthWrite: false,
@@ -587,45 +562,6 @@ export function mountHardwareScene(params: HardwareSceneParams): HardwareSceneCo
   shadowDisc.rotation.x = -Math.PI / 2;
   shadowDisc.position.set(0, -1.84, 0);
   rootGroup.add(shadowDisc);
-
-  // Subtle floating Resend-style chamfered obsidian micro-monoliths framing deep space
-  const monolithShape = createRoundedRectShape(0.24, 0.24, 0.045);
-  const monolithGeo = trackGeo(
-    new THREE.ExtrudeGeometry(monolithShape, {
-      depth: 0.2,
-      bevelEnabled: true,
-      bevelThickness: 0.026,
-      bevelSize: 0.024,
-      bevelSegments: 3,
-    }),
-  );
-  monolithGeo.center();
-
-  const monolithMat = trackMat(
-    new THREE.MeshPhysicalMaterial({
-      color: 0x141418,
-      metalness: 0.94,
-      roughness: 0.16,
-      clearcoat: 0.95,
-      clearcoatRoughness: 0.1,
-      anisotropy: 0.7,
-    }),
-  );
-
-  const monolithConfigs = [
-    { base: new THREE.Vector3(-1.46, 1.08, -0.96), scale: 0.88, speed: 0.42, phase: 0.2 },
-    { base: new THREE.Vector3(1.56, -0.84, -1.1), scale: 1.02, speed: 0.36, phase: 1.7 },
-    { base: new THREE.Vector3(-1.3, -1.2, -0.72), scale: 0.64, speed: 0.54, phase: 3.1 },
-    { base: new THREE.Vector3(1.28, 1.2, -1.28), scale: 0.74, speed: 0.48, phase: 4.4 },
-  ];
-
-  const monoliths = monolithConfigs.map((cfg) => {
-    const mesh = new THREE.Mesh(monolithGeo, monolithMat);
-    mesh.position.copy(cfg.base);
-    mesh.scale.setScalar(cfg.scale);
-    rootGroup.add(mesh);
-    return { mesh, ...cfg };
-  });
 
   // -------------------------------------------------------------------------
   // Layer 1: Xiaomi 17 Ultra China Edition Starry Emerald Backplate + Deep Leica Island
@@ -1259,12 +1195,13 @@ export function mountHardwareScene(params: HardwareSceneParams): HardwareSceneCo
 
   const thermalPanelGeo = trackGeo(createRoundedPanelGeometry(1.12, 2.54, 0.12));
   const thermalPlateFront = new THREE.Mesh(thermalPanelGeo, thermalAlloyMat);
-  thermalPlateFront.position.z = 0.007;
+  // The 0.012 core has a 0.003 bevel on both sides. Keep the faces above it.
+  thermalPlateFront.position.z = 0.0095;
   thermalLayer.add(thermalPlateFront);
 
   const thermalPlateBack = new THREE.Mesh(thermalPanelGeo, thermalAlloyMat);
   thermalPlateBack.rotation.y = Math.PI;
-  thermalPlateBack.position.z = -0.007;
+  thermalPlateBack.position.z = -0.0095;
   thermalLayer.add(thermalPlateBack);
 
   const thermalRimGeo = trackGeo(
@@ -1419,17 +1356,17 @@ export function mountHardwareScene(params: HardwareSceneParams): HardwareSceneCo
                   mat.needsUpdate = true;
                 }
 
-                // Replace KHR_materials_transmission on cover glass with clearcoat lunar reflection
-                // so the front Android OLED screenshot stays 100% sharp while catching moonlight sheen
+                // Retain angle-dependent edge reflections without a milky overlay on the UI.
                 if (isCoverGlass && mat instanceof THREE.MeshPhysicalMaterial) {
                   mat.transmission = 0;
                   mat.transparent = true;
-                  mat.opacity = 0.075;
-                  mat.roughness = 0.035;
-                  mat.metalness = 0.0;
-                  mat.clearcoat = 1.0;
-                  mat.clearcoatRoughness = 0.03;
-                  mat.envMapIntensity = 1.35;
+                  mat.opacity = 0.12;
+                  mat.blending = THREE.AdditiveBlending;
+                  mat.color.setScalar(0.005);
+                  mat.roughness = 0.12;
+                  mat.metalness = 0;
+                  mat.clearcoat = 0.15;
+                  mat.envMapIntensity = 0.6;
                   mat.depthWrite = false;
                   mat.needsUpdate = true;
                   obj.renderOrder = 4;
@@ -1499,17 +1436,14 @@ export function mountHardwareScene(params: HardwareSceneParams): HardwareSceneCo
 
               glbFrontGroup.attach(screenMesh);
 
-              // Sleek dark OLED backing panel shown behind the detached screen during Cutaway
-              const backingGeo = trackGeo(
-                createRoundedPanelGeometry(screenSize.x + 0.03, screenSize.y + 0.03, 0.2),
-              );
-              glbFrontBacking = new THREE.Mesh(backingGeo, bezelMat);
-              glbFrontBacking.rotation.y = Math.PI;
-              glbFrontBacking.position.set(
-                screenCenter.x,
-                screenCenter.y,
-                screenWorldBox.min.z - 0.008,
-              );
+              // Give the detached OLED a milled edge and an opaque back at oblique angles.
+              const backingGeo = trackGeo(new THREE.ExtrudeGeometry(
+                createRoundedRectShape(screenSize.x + 0.014, screenSize.y + 0.014, 0.22),
+                { depth: 0.024, bevelThickness: 0.006, bevelSize: 0.006, bevelSegments: 3 },
+              ));
+              backingGeo.center();
+              glbFrontBacking = new THREE.Mesh(backingGeo, [bezelMat, shieldMat]);
+              glbFrontBacking.position.set(screenCenter.x, screenCenter.y, screenWorldBox.min.z - 0.02);
               glbFrontBacking.visible = false;
               glbFrontGroup.add(glbFrontBacking);
             }
@@ -1572,86 +1506,7 @@ export function mountHardwareScene(params: HardwareSceneParams): HardwareSceneCo
   }
 
   // =========================================================================
-  // Precision Koda Orange DE Frankfurt Reverse-Proxy Signal Arc (Cutaway Only)
-  // =========================================================================
-  const tunnelGroup = new THREE.Group();
-  rootGroup.add(tunnelGroup);
-
-  const relayNode = new THREE.Group();
-  relayNode.position.set(1.28, 1.56, -0.35);
-  tunnelGroup.add(relayNode);
-
-  const relayCoreGeo = trackGeo(
-    new THREE.ExtrudeGeometry(createRoundedRectShape(0.56, 0.36, 0.065), {
-      depth: 0.14,
-      bevelEnabled: true,
-      bevelThickness: 0.018,
-      bevelSize: 0.018,
-      bevelSegments: 3,
-    }),
-  );
-  relayCoreGeo.center();
-  const relayCore = new THREE.Mesh(relayCoreGeo, monolithMat);
-  relayCore.rotation.x = Math.PI / 2;
-  relayNode.add(relayCore);
-
-  const relayGlowMat = trackMat(
-    new THREE.MeshBasicMaterial({
-      color: 0xff6a00,
-    }),
-  );
-  const relayStrip = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(0.42, 0.018, 0.015)),
-    relayGlowMat,
-  );
-  relayStrip.position.set(0, 0.018, 0.195);
-  relayNode.add(relayStrip);
-
-  const relayRing = new THREE.Mesh(
-    trackGeo(new THREE.TorusGeometry(0.44, 0.005, 8, 48)),
-    trackMat(
-      new THREE.MeshBasicMaterial({
-        color: 0xff8c38,
-        transparent: true,
-        opacity: 0.38,
-      }),
-    ),
-  );
-  relayRing.rotation.x = Math.PI / 2.2;
-  relayNode.add(relayRing);
-
-  const arcCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0.05, 0.75, 0.08),
-    new THREE.Vector3(0.52, 1.48, 0.28),
-    new THREE.Vector3(1.18, 1.54, -0.26),
-  ]);
-
-  const arcMat = trackMat(
-    new THREE.MeshBasicMaterial({
-      color: 0xff7a1a,
-      transparent: true,
-      opacity: 0.45,
-    }),
-  );
-  const arcTube = new THREE.Mesh(
-    trackGeo(new THREE.TubeGeometry(arcCurve, 44, 0.007, 8, false)),
-    arcMat,
-  );
-  tunnelGroup.add(arcTube);
-
-  const PACKET_COUNT = 8;
-  const packetGeo = trackGeo(new THREE.CapsuleGeometry(0.014, 0.075, 4, 8));
-  const packetMat = trackMat(
-    new THREE.MeshBasicMaterial({
-      color: 0xff9a44,
-      transparent: true,
-      opacity: 0.95,
-    }),
-  );
-  const packetMesh = new THREE.InstancedMesh(packetGeo, packetMat, PACKET_COUNT);
-  packetMesh.frustumCulled = false;
-  tunnelGroup.add(packetMesh);
-
+  // Camera and pointer controls
   const controls = new OrbitControls(camera, renderer.domElement);
   // OrbitControls sets touch-action: none on the canvas itself. Leave vertical swipes to the page.
   renderer.domElement.style.touchAction = "pan-y pinch-zoom";
@@ -1752,90 +1607,41 @@ export function mountHardwareScene(params: HardwareSceneParams): HardwareSceneCo
     if (!reducedMotion) elapsed += dt;
 
     const pose = solveStagePose(currentView, isCompact);
-    const speed = reducedMotion ? 24 : 6.5;
-
-    curExplode = damp(curExplode, pose.explode, speed, dt);
+    curExplode = reducedMotion ? pose.explode : damp(curExplode, pose.explode, 4.5, dt);
 
     const floatY = reducedMotion ? 0 : Math.sin(elapsed * 1.15) * 0.036;
     const px = !userDragging && !reducedMotion ? pointerX * 0.08 : 0;
     const py = !userDragging && !reducedMotion ? pointerY * 0.04 : 0;
 
-    curRotX = damp(curRotX, pose.phoneRotX + py, 6, dt);
-    curRotY = damp(curRotY, pose.phoneRotY + px, 6, dt);
-    curRotZ = damp(curRotZ, pose.phoneRotZ, 6, dt);
+    curRotX = reducedMotion ? pose.phoneRotX : damp(curRotX, pose.phoneRotX + py, 6, dt);
+    curRotY = reducedMotion ? pose.phoneRotY : damp(curRotY, pose.phoneRotY + px, 6, dt);
+    curRotZ = reducedMotion ? pose.phoneRotZ : damp(curRotZ, pose.phoneRotZ, 6, dt);
 
     phoneGroup.position.y = floatY;
     phoneGroup.rotation.set(curRotX, curRotY, curRotZ);
 
-    for (let i = 0; i < monoliths.length; i++) {
-      const m = monoliths[i];
-      const expand = 1 + curExplode * 0.22;
-      m.mesh.position.set(
-        m.base.x * expand,
-        m.base.y + (reducedMotion ? 0 : Math.sin(elapsed * m.speed + m.phase) * 0.09),
-        m.base.z - curExplode * 0.18,
-      );
-      m.mesh.rotation.set(
-        0.4 + elapsed * m.speed * 0.45 + m.phase,
-        0.6 + elapsed * m.speed * 0.6,
-        0.2 + m.phase * 0.3,
-      );
-    }
-
+    const layers = cutawayLayers(curExplode);
+    glbShellGroup.visible = glbLoaded;
+    rearLayer.visible = chassisLayer.visible = displayLayer.visible = !glbLoaded;
     if (glbLoaded) {
-      // Keep the real Xiaomi 17 Pro Max .glb visible at all times, including Cutaway!
-      glbShellGroup.visible = true;
-      rearLayer.visible = false;
-      chassisLayer.visible = false;
-      displayLayer.visible = false;
-
-      glbRearGroup.position.z = -curExplode * 0.82;
-      coilLayer.position.z = -curExplode * 0.34;
-      computeLayer.position.z = curExplode * 0.14;
-      thermalLayer.position.z = curExplode * 0.56;
-      glbFrontGroup.position.z = curExplode * 0.98;
-      if (glbFrontBacking) {
-        glbFrontBacking.visible = curExplode > 0.02;
-      }
+      glbRearGroup.position.z = layers.rear;
+      glbFrontGroup.position.z = layers.display;
+      if (glbFrontBacking) glbFrontBacking.visible = layers.display > 0.04;
     } else {
-      glbShellGroup.visible = false;
-      rearLayer.visible = true;
-      chassisLayer.visible = true;
-      displayLayer.visible = true;
-
-      rearLayer.position.z = -(FRAME_DEPTH / 2 + 0.006) - curExplode * 0.82;
-      coilLayer.position.z = -0.042 - curExplode * 0.48;
-      chassisLayer.position.z = -curExplode * 0.15;
-      computeLayer.position.z = curExplode * 0.2;
-      thermalLayer.position.z = 0.036 + curExplode * 0.58;
-      displayLayer.position.z = FRAME_DEPTH / 2 + 0.008 + curExplode * 0.98;
+      rearLayer.position.z = -(FRAME_DEPTH / 2 + 0.006) + layers.rear;
+      chassisLayer.position.z = layers.coil * 0.5;
+      displayLayer.position.z = FRAME_DEPTH / 2 + 0.008 + layers.display;
     }
+    computeLayer.visible = layers.display > 0.08;
+    coilLayer.visible = thermalLayer.visible = layers.thermal > 0.065;
+    coilLayer.position.z = layers.coil;
+    thermalLayer.position.z = layers.thermal;
 
-    coilLayer.visible = curExplode > 0.02;
-    computeLayer.visible = curExplode > 0.02;
-    thermalLayer.visible = curExplode > 0.02;
-
-    const showTunnel = curExplode > 0.25;
-    tunnelGroup.visible = showTunnel;
-    if (showTunnel) {
-      const alpha = Math.min(1, (curExplode - 0.25) / 0.55);
-      arcMat.opacity = 0.45 * alpha;
-      packetMat.opacity = 0.95 * alpha;
-      tunnelGroup.position.y = floatY * 0.6;
-
-      for (let i = 0; i < PACKET_COUNT; i++) {
-        const t = (i / PACKET_COUNT + elapsed * 0.32) % 1;
-        arcCurve.getPointAt(t, _pos);
-        arcCurve.getTangentAt(t, _tan).normalize();
-        _dummy.position.copy(_pos);
-        _dummy.quaternion.setFromUnitVectors(_up, _tan);
-        _dummy.scale.setScalar((0.75 + Math.sin(t * Math.PI) * 0.45) * alpha);
-        _dummy.updateMatrix();
-        packetMesh.setMatrixAt(i, _dummy.matrix);
-      }
-      packetMesh.instanceMatrix.needsUpdate = true;
+    if (transitioningCamera && reducedMotion) {
+      camera.position.copy(targetCamPos);
+      controls.target.copy(targetLookAt);
+      transitioningCamera = false;
     }
-
     if (transitioningCamera) {
       camera.position.x = damp(camera.position.x, targetCamPos.x, 6.2, dt);
       camera.position.y = damp(camera.position.y, targetCamPos.y, 6.2, dt);

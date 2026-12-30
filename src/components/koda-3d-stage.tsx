@@ -3,7 +3,7 @@ import { ChevronRight, Layers, RotateCcw } from "lucide-react";
 import { AnimatedSwitch } from "@/components/animated-switch";
 import { deferScene } from "@/three/scene-loop";
 import type { HardwareSceneController } from "@/three/hardware-scene";
-import { getEngineSpec, type EngineId, type StageViewId } from "@/three/choreography";
+import type { EngineId, StageViewId } from "@/three/choreography";
 
 const PLAY_URL = "https://play.google.com/store/apps/details?id=eu.kodanetwork.mchost";
 
@@ -15,38 +15,12 @@ interface Props {
   onViewChange: (view: StageViewId) => void;
 }
 
-const VIEW_KEYS: { id: StageViewId; label: string; caption: string }[] = [
-  {
-    id: "dashboard",
-    label: "Dashboard",
-    caption: "Live uptime, join address, RAM limit, and controls on Android. Drag to rotate.",
-  },
-  {
-    id: "console",
-    label: "Console",
-    caption: "Unedited real-time Forge server output with direct command bar and one-tap log copy.",
-  },
-  {
-    id: "files",
-    label: "Files",
-    caption: "Edit server.properties and manage mods from the Files tab.",
-  },
-  {
-    id: "rear",
-    label: "Back",
-    caption: "Xiaomi 17 Pro Max rear camera plateau with dual optical lenses and secondary rear display.",
-  },
-  {
-    id: "side",
-    label: "Side",
-    caption: "Flat emerald aluminum rail with volume rocker, power key, antenna breaks, and stepped rear plateau.",
-  },
-  {
-    id: "cutaway",
-    label: "Cutaway",
-    caption: "Exploded ARM64 hardware stack with outbound Bore / FRP tunnel to Frankfurt, DE.",
-  },
-];
+const VIEW_KEYS = [
+  { id: "dashboard", label: "Dashboard" },
+  { id: "console", label: "Console" },
+  { id: "files", label: "Files" },
+  { id: "cutaway", label: "Cutaway", icon: <Layers className="size-3.5 text-brand-ink max-[420px]:hidden" /> },
+] as const;
 
 export function Koda3DStage({ activeEngine, activeView, onViewChange, webglFallback, onFallback }: Props) {
   const mountRef = useRef<HTMLDivElement>(null);
@@ -85,7 +59,6 @@ export function Koda3DStage({ activeEngine, activeView, onViewChange, webglFallb
   }, [webglFallback, onFallback]);
 
   const currentMeta = VIEW_KEYS.find((v) => v.id === activeView) ?? VIEW_KEYS[0];
-  const engineSpec = getEngineSpec(activeEngine);
 
   return (
     <section
@@ -96,30 +69,17 @@ export function Koda3DStage({ activeEngine, activeView, onViewChange, webglFallb
         aria-hidden="true"
         className="resend-dot-grid pointer-events-none absolute inset-0 opacity-50"
       />
-      <div className="relative mx-auto grid max-w-6xl items-center gap-4 px-4 pt-5 pb-8 sm:gap-8 lg:min-h-[calc(100svh-4rem)] sm:px-6 sm:py-14 lg:grid-cols-12 lg:gap-8 lg:py-16">
+      <div className="relative mx-auto grid max-w-6xl items-center gap-4 px-4 pt-5 pb-8 sm:gap-8 lg:landscape:min-h-[calc(100svh-4rem)] sm:px-6 sm:py-14 lg:grid-cols-12 lg:gap-8 lg:py-16">
         {/* Left column: Geist developer typography and clean smoked-black CTA */}
-        <div className="min-w-0 lg:col-span-6">
-          <a
-            href="/mcp"
-            className="inline-flex items-center gap-1.5 text-[13.5px] text-zinc-400 transition-colors hover:text-white"
-          >
-            <span className="text-brand-ink">KodaDash MCP</span>
-            <span aria-hidden="true" className="text-zinc-600">
-              ·
-            </span>
-            <span>Set up AI client access</span>
-            <ChevronRight className="size-3.5 text-zinc-500" />
-          </a>
-
-          <h1 className="resend-title mt-3 font-display text-[clamp(2rem,10.7vw,2.85rem)] sm:text-[clamp(2.85rem,5.5vw,4.75rem)] leading-[1.03] font-medium tracking-[-0.04em] sm:mt-6">
+        <div className="min-w-0 max-sm:pt-3 lg:col-span-6">
+          <h1 className="resend-title font-display text-[clamp(2rem,10.7vw,2.85rem)] sm:text-[clamp(2.85rem,5.5vw,4.75rem)] leading-[1.03] font-medium tracking-[-0.04em]">
             Minecraft servers,
             <br />
             on your phone.
           </h1>
 
           <p className="mt-4 max-w-md text-pretty text-[15.5px] leading-6 text-zinc-400 sm:mt-6 sm:leading-7 sm:text-[16.5px]">
-            <span className="hidden sm:inline">The clean way to host worlds without rented racks. </span>
-            Run Paper, Fabric, Forge, or Rust Pumpkin on Android with an instant{" "}
+            Run Paper, Fabric, Forge, or Pumpkin on Android and share your{" "}
             <span className="font-mono text-[0.92em] text-zinc-200">.kodaserv.eu</span> address.
           </p>
 
@@ -154,6 +114,7 @@ export function Koda3DStage({ activeEngine, activeView, onViewChange, webglFallb
         {/* Right column: Interactive 3D phone showing the real Android app */}
         <div id="phone-preview" className="relative flex min-w-0 scroll-mt-20 flex-col items-center lg:col-span-6">
           <div className="relative flex h-[clamp(14rem,min(80vw,38svh),21rem)] w-full max-w-[540px] items-center justify-center md:h-[min(530px,60svh)] lg:h-[530px]">
+            <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_closest-side,rgba(114,159,192,0.15),transparent)]" />
             {!ready || webglFallback ? (
               <img
                 src={
@@ -174,53 +135,35 @@ export function Koda3DStage({ activeEngine, activeView, onViewChange, webglFallb
                 data-testid="koda-3d-canvas"
                 aria-busy={!ready}
                 aria-label="Interactive 3D KodaHosting Android smartphone showing the real app interface. Drag to rotate."
-                className="h-full w-full cursor-grab touch-pan-y touch-pinch-zoom select-none active:cursor-grabbing"
+                className="relative h-full w-full cursor-grab touch-pan-y touch-pinch-zoom select-none active:cursor-grabbing"
               />
             )}
           </div>
 
-          {/* Animated multi-switch cleanly below the 3D phone */}
-          <div className="mt-2 flex flex-col items-center gap-2.5 max-sm:w-full">
-            <div className="flex flex-wrap items-center justify-center gap-2 max-sm:w-full">
-              <AnimatedSwitch<StageViewId>
-                className="max-sm:grid max-sm:w-full max-sm:grid-cols-3 max-sm:auto-rows-fr max-sm:rounded-[1.25rem] max-sm:[&>span]:rounded-2xl"
-                buttonClassName="max-sm:min-h-11 max-sm:rounded-2xl max-sm:px-1 max-sm:whitespace-normal"
-                role="toolbar"
-                ariaLabel="3D phone screen and hardware cutaway views"
-                value={activeView}
-                onChange={onViewChange}
-                options={VIEW_KEYS.filter((item) => !webglFallback || ["dashboard", "console", "files"].includes(item.id)).map((item) => ({
-                  id: item.id,
-                  label: item.label,
-                  icon:
-                    item.id === "cutaway" ? (
-                      <Layers className="size-3.5 text-brand-ink" />
-                    ) : undefined,
-                }))}
-              />
-
-              {!webglFallback && (
-                <button
-                  type="button"
-                  disabled={!ready}
-                  onClick={() => controllerRef.current?.resetCamera()}
-                  aria-label="Reset 3D camera angle"
-                  title="Reset angle"
-                  className="inline-flex size-9 items-center justify-center rounded-full bg-white/[0.06] text-zinc-400 transition-colors hover:bg-white/[0.12] hover:text-white max-sm:absolute max-sm:top-0 max-sm:right-0 max-sm:size-11"
-                >
-                  <RotateCcw className="size-3.5" />
-                </button>
-              )}
-            </div>
-
-            <p className="max-w-md text-center text-[12px] text-zinc-500 max-sm:min-h-10 max-sm:text-[13px] max-sm:leading-5 max-sm:text-zinc-400">
-              {webglFallback ? "Preview the Android dashboard, console and files." : activeView === "cutaway"
-                ? `Active SoC: ${engineSpec.socLabel} · Drag phone to inspect 360°`
-                : currentMeta.caption}
-            </p>
-            <p className="max-w-md text-center font-mono text-[11px] text-zinc-600 max-sm:hidden">
-              3D animation by Gemini 4 Neon
-            </p>
+          <div className="mt-2 flex flex-wrap items-center justify-center gap-2 max-sm:w-full">
+            <AnimatedSwitch<StageViewId>
+              className={webglFallback
+                ? "max-sm:grid max-sm:w-full max-sm:grid-cols-3"
+                : "max-sm:grid max-sm:w-full grid-cols-2 min-[360px]:grid-cols-4 max-[360px]:rounded-[1.25rem] max-[360px]:[&>span]:rounded-2xl"}
+              buttonClassName="max-sm:min-h-11 max-sm:px-1 max-sm:whitespace-normal max-[360px]:rounded-2xl"
+              role="toolbar"
+              ariaLabel="Phone preview"
+              value={activeView}
+              onChange={onViewChange}
+              options={VIEW_KEYS.filter(item => !webglFallback || item.id !== "cutaway")}
+            />
+            {!webglFallback && (
+              <button
+                type="button"
+                disabled={!ready}
+                onClick={() => controllerRef.current?.resetCamera()}
+                aria-label="Reset 3D camera angle"
+                title="Reset angle"
+                className="inline-flex size-9 items-center justify-center rounded-full bg-white/[0.06] text-zinc-400 transition-colors hover:bg-white/[0.12] hover:text-white max-sm:absolute max-sm:top-0 max-sm:right-0 max-sm:size-11"
+              >
+                <RotateCcw className="size-3.5" />
+              </button>
+            )}
           </div>
         </div>
       </div>

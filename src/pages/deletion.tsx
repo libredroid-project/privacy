@@ -103,8 +103,7 @@ export function DeletionPage({ kind }: { kind: Kind }) {
 
         <div className="relative mx-auto w-full max-w-6xl px-4 pt-28 pb-16 sm:px-6">
           <div className="max-w-3xl">
-            <p className="font-mono text-xs text-brand-ink">Privacy & data control</p>
-            <h1 className="resend-title mt-3 font-display text-3xl font-medium tracking-[-0.035em] sm:text-4xl lg:text-5xl">
+            <h1 className="resend-title font-display text-3xl font-medium tracking-[-0.035em] sm:text-4xl lg:text-5xl">
               {isAccount
                 ? "Delete your KodaHosting account"
                 : "Delete your KodaHosting data without deleting your account"}

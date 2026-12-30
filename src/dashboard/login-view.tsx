@@ -162,16 +162,13 @@ export function LoginView({ intent = "dashboard" }: Props) {
       <main className="relative z-10 mx-auto flex w-full max-w-6xl flex-1 items-center px-4 py-10 sm:px-6">
         <div className="grid w-full items-center gap-12 lg:grid-cols-12">
           <div className="hidden lg:col-span-6 lg:block">
-            <p className="text-sm font-medium text-brand-ink">
-              {isDev ? "KodaHosting Developer Console" : "KodaHosting Web Dashboard"}
-            </p>
-            <h1 className="mt-3 font-display text-5xl leading-[1.04] font-normal tracking-[-0.03em] text-white sm:text-[3.5rem]">
-              {isDev ? "Build & ship .kodaext extensions." : "Control your pocket servers."}
+            <h1 className="font-display text-5xl leading-[1.04] font-normal tracking-[-0.03em] text-white sm:text-[3.5rem]">
+              {isDev ? "Developer console" : "Server dashboard"}
             </h1>
             <p className="mt-5 max-w-md text-[15.5px] leading-7 text-zinc-300">
               {isDev
-                ? "Edit source files in the browser CodeMirror IDE, run preflight checks, and submit releases directly to the Extension Store."
-                : "Follow the live console, browse and edit local world files, manage extensions, and configure KodaDash MCP from any desktop browser."}
+                ? "Edit and publish extensions in your browser."
+                : "Manage your servers, console, files, and extensions from your browser."}
             </p>
             <p className="mt-8 border-t border-white/15 pt-5 text-xs leading-5 text-zinc-400">
               Got a KodaDash control link instead? Just open it — it works without an account.

@@ -1,3 +1,4 @@
+import { MobileViewNotice } from "@/components/mobile-view-notice";
 import { StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import "@/index.css";
@@ -11,5 +12,10 @@ export function mountPage(node: ReactNode): void {
   initPageTransitions();
   const container = document.getElementById("root");
   if (!container) return;
-  createRoot(container).render(<StrictMode>{node}</StrictMode>);
+  createRoot(container).render(
+    <StrictMode>
+      {node}
+      <MobileViewNotice />
+    </StrictMode>,
+  );
 }

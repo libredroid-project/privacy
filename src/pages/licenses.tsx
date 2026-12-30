@@ -76,8 +76,7 @@ export function LicensesPage() {
 
             <div className="min-w-0 max-w-3xl">
               <div className="pb-8">
-                <p className="font-mono text-xs text-brand-ink">Third-party attributions</p>
-                <h1 className="resend-title mt-2 font-display text-3xl font-medium tracking-[-0.035em] sm:text-4xl">
+                <h1 className="resend-title font-display text-3xl font-medium tracking-[-0.035em] sm:text-4xl">
                   Licenses
                 </h1>
                 <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-400">

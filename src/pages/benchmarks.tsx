@@ -335,13 +335,11 @@ export function Benchmarks() {
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-20 pt-28 sm:px-6">
         <div className="flex flex-col items-center justify-between gap-5 text-center sm:flex-row sm:items-end sm:text-left">
           <div>
-            <p className="font-mono text-xs text-brand-ink">Minecraft Java 1.21.4</p>
-            <h1 className="resend-title mt-2 font-display text-3xl font-medium tracking-[-0.035em] sm:text-4xl lg:text-5xl">
+            <h1 className="resend-title font-display text-3xl font-medium tracking-[-0.035em] sm:text-4xl lg:text-5xl">
               Hosting benchmarks
             </h1>
             <p className="mt-3 max-w-xl text-[15px] leading-7 text-zinc-400">
-              How many players can your phone host? KodaHosting adds clients to a private Minecraft server
-              until it finds the highest stable load.
+              Compare how many simulated players each phone can host in Minecraft Java 1.21.4.
             </p>
           </div>
           <div className="flex shrink-0 flex-wrap justify-center gap-2">

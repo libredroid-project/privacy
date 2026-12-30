@@ -302,22 +302,9 @@ export function DocsPage() {
 
       <div className="page-reveal mx-auto w-full max-w-6xl px-4 sm:px-6">
         <div className="pt-28 pb-10">
-          <p className="font-mono text-xs text-brand-ink">Technical reference</p>
-          <h1 className="resend-title mt-2 max-w-3xl font-display text-3xl font-medium tracking-[-0.035em] sm:text-4xl lg:text-5xl">
-            Everything, written down.
+          <h1 className="resend-title max-w-3xl font-display text-3xl font-medium tracking-[-0.035em] sm:text-4xl lg:text-5xl">
+            Documentation
           </h1>
-          <p className="mt-3 max-w-2xl text-[15px] leading-7 text-zinc-400">
-            Running KodaHosting, configuring tunnels, extending the app, and publishing to the
-            store. See{" "}
-            <a
-              href="#ai-notice"
-              className="font-medium text-zinc-200 underline decoration-white/20 underline-offset-4 transition-colors hover:text-white"
-            >
-              the authorship notice at the end
-            </a>
-            .
-          </p>
-
           <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             {data ? (
               <DocsSearch data={data} />
@@ -325,9 +312,7 @@ export function DocsPage() {
               <div className="h-10 w-full max-w-md rounded-full bg-white/[0.06]" />
             )}
             <div className="flex items-center gap-3 font-mono text-xs text-zinc-500 tabular">
-              <span>
-                {data?.sectionCount ?? "..."} sections · Updated {data?.updated ?? "..."}
-              </span>
+              {data?.updated && <span>Updated {data.updated}</span>}
               <Sheet open={mobileNav} onOpenChange={setMobileNav}>
                 <SheetTrigger asChild>
                   <button

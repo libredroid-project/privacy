@@ -90,14 +90,11 @@ export function FdroidPage() {
 
         <div className="relative mx-auto w-full max-w-5xl px-4 pt-28 pb-20 sm:px-6">
           <div className="max-w-2xl">
-            <p className="font-mono text-xs text-brand-ink">Official Android repository</p>
-            <h1 className="resend-title mt-3 font-display text-3xl font-medium tracking-[-0.035em] sm:text-5xl">
+            <h1 className="resend-title font-display text-3xl font-medium tracking-[-0.035em] sm:text-5xl">
               Install KodaHosting with F-Droid.
             </h1>
             <p className="mt-4 text-[15px] leading-7 text-zinc-400">
-              No Google account or Play Services required. Add the signed KodaHosting repository to
-              F-Droid for verified updates, or download the APK directly to your Android phone or
-              tablet.
+              Add the signed repository for updates or download the APK directly. No Google account required.
             </p>
 
             <div className="mt-8 flex flex-wrap items-center gap-3">

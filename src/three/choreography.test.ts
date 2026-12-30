@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   clamp01,
+  cutawayLayers,
   damp,
   ENGINES,
   getEngineSpec,
@@ -21,7 +22,7 @@ test("clamp01 safely bounds out-of-range and NaN inputs", () => {
   assert.equal(clamp01(Number.NaN), 0);
 });
 
-test("solveStagePose selects authentic screens and activates cutaway + tunnel cleanly", () => {
+test("all three app views stay assembled and Cutaway opens the phone", () => {
   const dash = solveStagePose("dashboard", false);
   assert.equal(dash.screen, "dashboard");
   assert.equal(dash.explode, 0);
@@ -33,17 +34,21 @@ test("solveStagePose selects authentic screens and activates cutaway + tunnel cl
   const files = solveStagePose("files", false);
   assert.equal(files.screen, "files");
 
-  const rear = solveStagePose("rear", false);
-  assert.equal(rear.explode, 0);
-  assert.ok(rear.phoneRotY > 2.5);
+  assert.equal(files.explode, 0);
+  assert.equal(solveStagePose("cutaway").explode, 1);
+});
 
-  const side = solveStagePose("side", false);
-  assert.equal(side.explode, 0);
-  assert.ok(side.phoneRotY > Math.PI * 1.15 && side.phoneRotY < Math.PI * 1.6);
-
-  const cutaway = solveStagePose("cutaway", false);
-  assert.equal(cutaway.explode, 1);
-  assert.equal(cutaway.tunnelActive, 1);
+test("cutaway plates stay in order as the covers open and close", () => {
+  let previous = 0;
+  for (let i = 0; i <= 100; i++) {
+    const { rear, coil, thermal, display } = cutawayLayers(i / 100);
+    assert.ok(rear <= coil && coil <= 0 && 0 <= thermal && thermal <= display);
+    assert.ok(display - rear >= previous);
+    previous = display - rear;
+  }
+  assert.equal(cutawayLayers(0).display, 0);
+  assert.ok(cutawayLayers(1).display > 1);
+  assert.deepEqual(cutawayLayers(1.1), cutawayLayers(1));
 });
 
 test("compact viewport pulls camera distance slightly wider for breathing room", () => {

@@ -360,15 +360,11 @@ function McpSetup({ session, ready, signOut }: ReturnType<typeof useSession>) {
           {/* Header */}
           <div className="flex flex-col justify-between gap-6 pb-10 sm:flex-row sm:items-end">
             <div className="max-w-2xl">
-              <p className="font-mono text-xs text-brand-ink">KodaDash Model Context Protocol</p>
-              <h1 className="resend-title mt-2 font-display text-3xl font-medium tracking-[-0.035em] sm:text-4xl lg:text-5xl">
+              <h1 className="resend-title font-display text-3xl font-medium tracking-[-0.035em] sm:text-4xl lg:text-5xl">
                 KodaDash MCP setup
               </h1>
               <p className="mt-3 text-[15px] leading-7 text-zinc-400">
-                Connect Claude Code, Cursor, Antigravity, VS Code, Windsurf, Codex, ZCode, or Claude
-                Desktop directly to your Minecraft server. Enable MCP and configure permissions in
-                the KodaHosting Android app first, then inspect active scopes and copy your client
-                config below.
+                Enable MCP in the Android app, choose permissions, then copy your client configuration here.
               </p>
             </div>
             <div className="flex flex-wrap gap-2.5">
@@ -457,8 +453,7 @@ function McpSetup({ session, ready, signOut }: ReturnType<typeof useSession>) {
                     <Smartphone className="size-5" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="font-mono text-xs text-brand-ink">Set up in the Android app</p>
-                    <h2 className="mt-1 font-display text-2xl font-medium tracking-[-0.025em] text-white">
+                    <h2 className="font-display text-2xl font-medium tracking-[-0.025em] text-white">
                       {sleeping ? "Wake the server to reconnect MCP" : "No server with KodaDash MCP found yet"}
                     </h2>
                     <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-400">

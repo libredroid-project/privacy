@@ -32,28 +32,24 @@ const PLAY_URL = "https://play.google.com/store/apps/details?id=eu.kodanetwork.m
 const APP_SCREENS: {
   id: StageViewId;
   title: string;
-  meta: string;
   src: string;
   alt: string;
 }[] = [
   {
     id: "dashboard",
     title: "Server Dashboard",
-    meta: "Uptime · Join address · Start, stop & restart · Network meter",
     src: "/assets/app/dashboard.webp",
     alt: "KodaHosting Android app dashboard showing uptime, Forge 1.12.2, OpenJDK 8, join address halloween.kodaserv.eu, and start/stop/restart controls",
   },
   {
     id: "console",
     title: "Live Console",
-    meta: "Real-time stdout · One-tap copy log · Direct command input",
     src: "/assets/app/console.webp",
     alt: "KodaHosting Android app live Minecraft console showing Forge server output, copy log, clear, and command bar",
   },
   {
     id: "files",
     title: "Local File Manager",
-    meta: "~/servers// · Edit server.properties · Import & trash recovery",
     src: "/assets/app/files.webp",
     alt: "KodaHosting Android app file manager showing ~/servers// with world, plugins, server.properties, and jar files",
   },
@@ -106,7 +102,7 @@ export function LandingPage() {
   const [webglFallback, setWebglFallback] = useState(false);
   const onFallback = useCallback(() => {
     setWebglFallback(true);
-    setActiveView(view => view === "rear" || view === "side" || view === "cutaway" ? "dashboard" : view);
+    setActiveView(view => view === "cutaway" ? "dashboard" : view);
   }, []);
 
   function inspectView(view: StageViewId) {
@@ -142,7 +138,7 @@ export function LandingPage() {
         <ClosingPosterSection />
       </main>
       <p className="mx-auto max-w-6xl px-4 pb-8 text-center text-xs leading-5 text-zinc-400">
-        <span className="sm:hidden">3D animation by Gemini 4 Neon. </span>Phone model{" "}
+        3D animation by Gemini 4 Neon. Phone model{" "}
         <a
           href="https://sketchfab.com/3d-models/free-xiaomi-17-pro-max-014f9880c8764d18b3f4f00aac165a5d"
           target="_blank"
@@ -197,9 +193,7 @@ function EngineStripSection({
     <section className="mx-auto max-w-6xl px-4 pb-8 sm:px-6 sm:pb-28">
       <div className="resend-arch px-1 pt-9 pb-6 sm:px-10 sm:pt-16">
         <p className="mx-auto max-w-md text-center text-[15px] leading-6 text-zinc-400">
-          Nine real server cores running natively on Android ARM64.
-          <br />
-          OpenJDK 8 to 25 and Rust, zero rented servers.
+          Choose a server engine
         </p>
 
         <div className="mx-auto mt-10 grid max-w-5xl grid-cols-3 gap-2.5 lg:grid-cols-9">
@@ -260,8 +254,6 @@ function EngineStripSection({
 /* 1.5 Resend-Style 3D Obsidian Server Core & Developer Experience Highlights */
 
 function ResendCoreShowcaseSection({ activeEngine }: { activeEngine: EngineId }) {
-  const spec = getEngineSpec(activeEngine);
-
   return (
     <section className="relative overflow-hidden py-8 sm:py-24">
       <div
@@ -275,44 +267,31 @@ function ResendCoreShowcaseSection({ activeEngine }: { activeEngine: EngineId })
             <div className="relative h-[320px] w-full max-w-[380px] sm:h-[370px]">
               <KodaResendCube pulseKey={activeEngine} className="h-full w-full" />
             </div>
-            <p className="mt-2 font-mono text-[11px] text-zinc-500">
-              {spec.socLabel} · Drag obsidian core to inspect
-            </p>
           </div>
 
           {/* Resend-grade clean monochrome developer experience architecture column */}
           <div className="lg:col-span-7">
-            <p className="text-sm font-medium text-brand-ink">Pocket-scale infrastructure</p>
-            <h2 className="resend-title mt-2 font-display text-4xl font-medium tracking-[-0.035em] sm:text-5xl">
-              Engineered like cloud silicon,
-              <br />
-              owned by you.
+            <h2 className="resend-title font-display text-4xl font-medium tracking-[-0.035em] sm:text-5xl">
+              Your world stays on your phone.
             </h2>
-            <p className="mt-4 max-w-xl text-[15.5px] leading-7 text-zinc-400">
-              Every world, plugin, and configuration file stays on your local Android flash storage.
-              KodaHosting pairs native ARM64 runtimes with a zero-configuration German reverse
-              relay so hosting feels as effortless as deploying an API.
-            </p>
-
             <div className="mt-10 grid gap-8 sm:grid-cols-3">
               <div>
                 <Cpu className="size-4 text-brand-ink" />
                 <h3 className="mt-3 font-display text-[15px] font-medium text-white">
-                  Native ARM64 execution
+                  Native ARM64
                 </h3>
                 <p className="mt-1.5 text-[13.5px] leading-6 text-zinc-400">
-                  Direct OpenJDK 8 to 25 and native Rust binaries with zero virtualization overhead.
+                  Run Java and Rust servers directly on Android.
                 </p>
               </div>
 
               <div>
                 <Globe className="size-4 text-brand-ink" />
                 <h3 className="mt-3 font-display text-[15px] font-medium text-white">
-                  Zero port-forwarding
+                  No port forwarding
                 </h3>
                 <p className="mt-1.5 text-[13.5px] leading-6 text-zinc-400">
-                  Outbound Bore and FRP tunnels through Frankfurt mask your residential IP
-                  automatically.
+                  Friends join through a relay that hides your home IP.
                 </p>
               </div>
 
@@ -322,8 +301,7 @@ function ResendCoreShowcaseSection({ activeEngine }: { activeEngine: EngineId })
                   Scoped AI control
                 </h3>
                 <p className="mt-1.5 text-[13.5px] leading-6 text-zinc-400">
-                  Connect coding agents via KodaDash MCP with SHA-512 verification and human-only
-                  power controls.
+                  Choose which tools can read logs or change settings.
                 </p>
               </div>
             </div>
@@ -380,13 +358,8 @@ function DeveloperWorkbenchSection({
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <div className="mx-auto max-w-2xl text-center">
           <h2 className="resend-title font-display text-4xl font-medium tracking-[-0.035em] sm:text-5xl">
-            First-class server control.
+            Server controls
           </h2>
-          <p className="mt-4 text-[16px] leading-7 text-zinc-400">
-            Configure instant subdomains without port-forwarding, issue scoped KodaDash MCP tokens
-            for AI coding agents, or package{" "}
-            <span className="font-mono text-[0.9em] text-zinc-200">.kodaext</span> extensions.
-          </p>
         </div>
 
         <div className="mt-6 flex justify-center sm:mt-10">
@@ -430,12 +403,10 @@ function DeveloperWorkbenchSection({
               <div className="space-y-8">
                 <div className="max-w-xl">
                   <h3 className="font-display text-xl font-medium tracking-[-0.02em] text-white">
-                    Claim a clean subdomain. Never touch your router.
+                    Preview your join address
                   </h3>
                   <p className="mt-2 text-[14.5px] leading-7 text-zinc-400">
-                    Type any server name to preview your Java Edition join address. Your Android
-                    device dials an encrypted outbound Bore / FRP tunnel to our German relay so
-                    your home IP stays strictly hidden.
+                    Enter a name to see the address your friends would use in Java Edition.
                   </p>
                 </div>
 
@@ -499,7 +470,7 @@ function DeveloperWorkbenchSection({
                       Bore / FRP Reverse Relay
                     </div>
                     <div className="mt-1.5 font-mono text-xs text-zinc-400">
-                      Home IP masked · P.R.A.E.T.O.R.
+                      Home IP hidden
                     </div>
                   </div>
 
@@ -523,12 +494,10 @@ function DeveloperWorkbenchSection({
                 <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
                   <div className="max-w-xl">
                     <h3 className="font-display text-xl font-medium tracking-[-0.02em] text-white">
-                      Connect Claude Code, Cursor, Codex, or ZCode safely.
+                      Connect your coding assistant
                     </h3>
                     <p className="mt-2 text-[14.5px] leading-7 text-zinc-400">
-                      Enable MCP and choose granular permissions inside the KodaHosting Android app,
-                      then open the MCP setup page to pick a server, inspect active permissions, and
-                      copy your pre-filled client config.
+                      Choose permissions on Android, then copy your MCP configuration.
                     </p>
                   </div>
                   <a
@@ -599,11 +568,8 @@ function DeveloperWorkbenchSection({
               <div className="space-y-6">
                 <div className="max-w-xl">
                   <h3 className="font-display text-xl font-medium tracking-[-0.02em] text-white">
-                    Nine engines. OpenJDK 8 to 25 and native Rust.
+                    Engine requirements
                   </h3>
-                  <p className="mt-2 text-[14.5px] leading-7 text-zinc-400">
-                    Select a server core to see its runtime, memory requirements, and startup log.
-                  </p>
                 </div>
 
                 <AnimatedSwitch<EngineId>
@@ -635,7 +601,6 @@ function DeveloperWorkbenchSection({
                   <div>
                     <div className="text-xs text-zinc-500">Runtime</div>
                     <div className="mt-1 font-mono text-sm text-brand-ink">{spec.runtime}</div>
-                    <div className="mt-0.5 font-mono text-xs text-zinc-500">{spec.socLabel}</div>
                   </div>
                   <div>
                     <div className="text-xs text-zinc-500">Typical memory</div>
@@ -658,15 +623,10 @@ function DeveloperWorkbenchSection({
               <div className="space-y-6">
                 <div className="max-w-xl">
                   <h3 className="font-display text-xl font-medium tracking-[-0.02em] text-white">
-                    Build &amp; publish KodaHosting extensions.
+                    Build an extension
                   </h3>
                   <p className="mt-2 text-[14.5px] leading-7 text-zinc-400">
-                    Package custom screens, automations, and server workflows as signed{" "}
-                    <code className="rounded bg-white/[0.07] px-1.5 py-0.5 font-mono text-xs text-zinc-100">
-                      .kodaext
-                    </code>{" "}
-                    bundles. Edit directly in our browser CodeMirror IDE and submit to the
-                    Extension Store.
+                    Create a theme, tool, or automation in your browser and submit it to the store.
                   </p>
                 </div>
 
@@ -724,9 +684,8 @@ function RealAppSection({
         <div className="resend-arch pt-10 sm:pt-16">
           <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end">
             <div className="max-w-xl">
-              <p className="text-sm font-medium text-brand-ink">Unedited Android capture</p>
-              <h2 className="resend-title mt-2 font-display text-4xl font-medium tracking-[-0.035em] sm:text-5xl">
-                Nothing mocked. The real app on real silicon.
+              <h2 className="resend-title font-display text-4xl font-medium tracking-[-0.035em] sm:text-5xl">
+                Inside the Android app
               </h2>
             </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -768,11 +727,8 @@ function RealAppSection({
               <div className="mt-5 max-w-[232px]">
                 <div className="inline-flex items-center gap-1.5 font-display text-[15px] font-medium text-white">
                   <Terminal className="size-3.5 text-brand-ink" />
-                  Live Boot Recording
+                  Server startup
                 </div>
-                <p className="mt-1 text-xs leading-5 text-zinc-500">
-                  Unedited Forge boot on Android 15 flash storage
-                </p>
               </div>
             </div>
 
@@ -785,7 +741,7 @@ function RealAppSection({
                   type="button"
                   onClick={() => onSelectScreen(screen.id)}
                   aria-pressed={selected}
-                  className="group flex flex-col items-center bg-transparent text-center focus-visible:outline-none"
+                  className="group flex flex-col items-center bg-transparent text-center rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink"
                 >
                   <img
                     src={screen.src}
@@ -797,12 +753,6 @@ function RealAppSection({
                     <div className="font-display text-[15px] font-medium text-white transition-colors group-hover:text-brand-ink">
                       {screen.title}
                     </div>
-                    <p className="mt-1 text-xs leading-5 text-zinc-500">{screen.meta}</p>
-                    {selected && (
-                      <div className="mt-2 font-mono text-[11px] text-brand-ink">
-                        Selected preview
-                      </div>
-                    )}
                   </div>
                 </button>
               );
@@ -831,13 +781,11 @@ function HostingBenchmarkSection() {
           className="absolute inset-x-0 top-0 -z-10 h-52 bg-linear-to-t from-zinc-950 via-zinc-950/30 to-transparent md:inset-0 md:h-full md:bg-linear-to-r md:from-35% md:via-zinc-950/85 md:via-50%"
         />
         <div className="px-5 pt-40 pb-6 sm:px-9 sm:pb-9 md:max-w-[58%] md:p-12">
-          <p className="text-sm font-medium text-brand-ink">Minecraft hosting benchmark</p>
-          <h2 className="mt-2 text-balance font-display text-3xl font-medium tracking-[-0.035em] text-white sm:text-4xl lg:text-5xl">
+          <h2 className="text-balance font-display text-3xl font-medium tracking-[-0.035em] text-white sm:text-4xl lg:text-5xl">
             How many players can your phone host?
           </h2>
           <p className="mt-4 max-w-md text-[15px] leading-6 text-zinc-300">
-            The benchmark adds simulated players to a private Minecraft server on your phone
-            and measures when the server starts to lag.
+            Run the Minecraft benchmark on your phone or compare published scores.
           </p>
           <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm font-medium max-[360px]:flex-col max-[360px]:items-stretch">
             <a href="/benchmarks#rankings" className="koda-btn-black h-11 px-4">
@@ -864,20 +812,14 @@ function FaqSection() {
     <section id="faq" className="scroll-mt-20 bg-black py-12 sm:py-28">
       <div className="mx-auto grid max-w-6xl gap-12 px-4 sm:px-6 lg:grid-cols-12">
         <div className="lg:col-span-4">
-          <p className="text-sm font-medium text-brand-ink">Technical FAQ</p>
-          <h2 className="resend-title mt-2 font-display text-4xl font-medium tracking-[-0.035em]">
-            Direct answers.
+          <h2 className="resend-title font-display text-4xl font-medium tracking-[-0.035em]">
+            Frequently asked questions
           </h2>
           <p className="mt-3 text-[15px] leading-7 text-zinc-400">
-            Hardware limits, networking, KodaDash MCP, Bedrock status, and zero-cost
-            sustainability. Read the complete manual in the{" "}
-            <a
-              href="/docs"
-              className="font-medium text-zinc-200 underline decoration-white/25 underline-offset-4 transition-colors hover:text-white"
-            >
-              documentation
+            <a href="/docs" className="inline-flex items-center gap-1 font-medium text-zinc-200 hover:text-white">
+              Documentation
+              <ChevronRight className="size-4 text-brand-ink" />
             </a>
-            .
           </p>
         </div>
 
@@ -927,18 +869,9 @@ function ClosingPosterSection() {
   return (
     <section className="mx-auto max-w-6xl px-4 pb-24 sm:px-6 sm:pb-32">
       <div className="resend-arch px-6 pt-20 pb-8 text-center sm:px-10 sm:pt-24">
-        <p className="text-sm font-medium text-brand-ink">Free on Android · No credit card</p>
-        <h2 className="resend-title mx-auto mt-3 max-w-2xl font-display text-4xl font-medium tracking-[-0.04em] sm:text-6xl">
-          Hosting reimagined.
-          <br />
-          Available today.
+        <h2 className="resend-title mx-auto max-w-2xl font-display text-4xl font-medium tracking-[-0.04em] sm:text-6xl">
+          Get KodaHosting for Android
         </h2>
-        <p className="mx-auto mt-5 max-w-md text-[15.5px] leading-7 text-zinc-400">
-          Install KodaHosting from Google Play or F-Droid, initialize a world on local storage, and
-          share your <span className="font-mono text-zinc-200">.kodaserv.eu</span> address in
-          minutes.
-        </p>
-
         <div className="mt-9 flex flex-wrap items-center justify-center gap-4">
           <a
             href={PLAY_URL}

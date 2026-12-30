@@ -11,7 +11,7 @@ export type EngineId =
 
 export type AppScreenId = "dashboard" | "console" | "files";
 
-export type StageViewId = "dashboard" | "console" | "files" | "rear" | "side" | "cutaway";
+export type StageViewId = AppScreenId | "cutaway";
 
 export interface EngineSpec {
   id: EngineId;
@@ -38,7 +38,6 @@ export interface StagePose {
   view: StageViewId;
   screen: AppScreenId;
   explode: number;
-  tunnelActive: number;
   phoneRotX: number;
   phoneRotY: number;
   phoneRotZ: number;
@@ -258,10 +257,9 @@ export function solveStagePose(view: StageViewId, isCompactViewport = false): St
         view,
         screen: "dashboard",
         explode: 0,
-        tunnelActive: 0.15,
         phoneRotX: 0.04,
-        phoneRotY: -0.24,
-        phoneRotZ: 0.015,
+        phoneRotY: -0.31,
+        phoneRotZ: -0.045,
         cameraPos: { x: 0.45 * distScale, y: 0.08, z: 5.55 * distScale },
         cameraTarget: { x: 0, y: 0.02, z: 0 },
       };
@@ -270,10 +268,9 @@ export function solveStagePose(view: StageViewId, isCompactViewport = false): St
         view,
         screen: "console",
         explode: 0,
-        tunnelActive: 0.35,
         phoneRotX: 0.06,
-        phoneRotY: 0.22,
-        phoneRotZ: -0.015,
+        phoneRotY: 0.27,
+        phoneRotZ: 0.034,
         cameraPos: { x: -0.55 * distScale, y: 0.1, z: 5.55 * distScale },
         cameraTarget: { x: 0, y: 0.02, z: 0 },
       };
@@ -282,48 +279,35 @@ export function solveStagePose(view: StageViewId, isCompactViewport = false): St
         view,
         screen: "files",
         explode: 0,
-        tunnelActive: 0.25,
         phoneRotX: 0.08,
         phoneRotY: -0.16,
         phoneRotZ: 0.01,
         cameraPos: { x: 0.35 * distScale, y: -0.05, z: 5.5 * distScale },
         cameraTarget: { x: 0, y: 0.0, z: 0 },
       };
-    case "rear":
-      return {
-        view,
-        screen: "dashboard",
-        explode: 0,
-        tunnelActive: 0,
-        phoneRotX: 0.03,
-        phoneRotY: Math.PI + 0.14,
-        phoneRotZ: 0.008,
-        cameraPos: { x: -0.22 * distScale, y: 0.06, z: 5.35 * distScale },
-        cameraTarget: { x: 0, y: 0.04, z: 0 },
-      };
-    case "side":
-      return {
-        view,
-        screen: "dashboard",
-        explode: 0,
-        tunnelActive: 0,
-        phoneRotX: 0.05,
-        phoneRotY: Math.PI * 1.38,
-        phoneRotZ: 0.012,
-        cameraPos: { x: 0.65 * distScale, y: 0.1, z: 5.05 * distScale },
-        cameraTarget: { x: 0.04, y: 0.14, z: 0 },
-      };
     case "cutaway":
       return {
         view,
         screen: "dashboard",
         explode: 1,
-        tunnelActive: 1,
         phoneRotX: 0.1,
-        phoneRotY: -0.64,
+        phoneRotY: -0.51,
         phoneRotZ: 0.02,
-        cameraPos: { x: 3.45 * distScale, y: 0.74, z: 5.35 * distScale },
+        cameraPos: { x: 3.35 * distScale, y: 0.94, z: 5.6 * distScale },
         cameraTarget: { x: 0.04, y: 0.06, z: 0.06 },
       };
   }
+}
+
+// Open the two covers first. The inner plates follow without passing through them.
+export function cutawayLayers(progress: number) {
+  const opening = clamp01(progress);
+  const spread = opening * opening * (3 - 2 * opening);
+  const inner = spread * opening;
+  return {
+    rear: -1.18 * spread,
+    coil: -0.57 * inner,
+    thermal: 0.58 * inner,
+    display: 1.23 * spread,
+  };
 }
