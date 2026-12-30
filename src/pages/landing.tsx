@@ -76,7 +76,15 @@ const FAQS = [
   },
   {
     q: "What about Bedrock crossplay?",
-    a: "Bedrock crossplay is temporarily unavailable while Geyser transitions to NetherNet. Java Edition servers are completely unaffected and work out of the box.",
+    a: "The Android preview includes PowerNukkitX for Bedrock players. For a shared Java and Bedrock world, use PumpkinMC’s built-in Bedrock option or enable Geyser on a supported Java server. Bedrock players need both the host and the port shown in the app.",
+    guide: "/docs#bedrock",
+    link: "Bedrock setup",
+  },
+  {
+    q: "Can my plugins use MariaDB or Redis?",
+    a: "In the Android preview, create a database on the hosting phone and start it before Minecraft. Use 127.0.0.1 and the local port shown in the app. Export a separate backup for each database.",
+    guide: "/docs#databases",
+    link: "Database setup and backups",
   },
   {
     q: "Can I manage my server from a computer?",
@@ -93,7 +101,7 @@ type WorkbenchTab = "tunnel" | "mcp" | "engines" | "extensions";
 const WORKBENCH_TABS: { id: WorkbenchTab; label: string }[] = [
   { id: "tunnel", label: "Subdomain & Tunnel" },
   { id: "mcp", label: "KodaDash MCP" },
-  { id: "engines", label: "Nine Server Cores" },
+  { id: "engines", label: `${ENGINES.length} Server Cores` },
   { id: "extensions", label: "Extension SDK" },
 ];
 
@@ -193,6 +201,7 @@ function EngineStripSection({
   activeEngine: EngineId;
   onSelectEngine: (engine: EngineId) => void;
 }) {
+  const spec = getEngineSpec(activeEngine);
   return (
     <section className="mx-auto max-w-6xl px-4 pb-8 sm:px-6 sm:pb-28">
       <div className="resend-arch px-1 pt-9 pb-6 sm:px-10 sm:pt-16">
@@ -200,7 +209,7 @@ function EngineStripSection({
           Choose a server engine
         </p>
 
-        <div className="mx-auto mt-10 grid max-w-5xl grid-cols-3 gap-2.5 lg:grid-cols-9">
+        <div className="mx-auto mt-10 grid max-w-5xl grid-cols-2 gap-2.5 sm:grid-cols-5 xl:grid-cols-10">
           {ENGINES.map((engine) => {
             const active = engine.id === activeEngine;
             return (
@@ -210,7 +219,7 @@ function EngineStripSection({
                 onClick={() => onSelectEngine(engine.id)}
                 aria-pressed={active}
                 className={cn(
-                  "flex flex-col items-center justify-center rounded-2xl px-3 py-3.5 text-center transition-colors duration-150",
+                  "flex flex-col items-center justify-center rounded-2xl px-1 py-3.5 text-center transition-colors duration-150",
                   active
                     ? "bg-white/[0.08] text-white"
                     : "bg-transparent text-zinc-500 hover:bg-white/[0.04] hover:text-zinc-200",
@@ -243,10 +252,10 @@ function EngineStripSection({
 
         <div className="mt-10 text-center">
           <a
-            href="#workbench"
+            href={spec.guide ?? "#workbench"}
             className="inline-flex items-center gap-1 font-display text-[13.5px] font-medium text-zinc-400 transition-colors hover:text-white"
           >
-            Inspect runtime &amp; MCP configuration
+            {spec.guide ? `Set up ${spec.name}` : "Inspect runtime & MCP configuration"}
             <ChevronRight className="size-3.5 text-brand-ink" />
           </a>
         </div>
@@ -410,7 +419,9 @@ function DeveloperWorkbenchSection({
                     Preview your join address
                   </h3>
                   <p className="mt-2 text-[14.5px] leading-7 text-zinc-400">
-                    Enter a name to see the address your friends would use in Java Edition.
+                    {activeEngine === "powernukkitx" || activeEngine === "pumpkin"
+                      ? "Preview your server address. Bedrock players also need the port shown in the app."
+                      : "Enter a name to see the address your friends would use in Java Edition."}
                   </p>
                 </div>
 
@@ -579,8 +590,8 @@ function DeveloperWorkbenchSection({
                 <AnimatedSwitch<EngineId>
                   role="group"
                   ariaLabel="Select Minecraft server engine"
-                  className="@max-[56rem]:grid @max-[56rem]:w-full @max-[56rem]:grid-cols-3 @max-[56rem]:auto-rows-fr @max-[56rem]:rounded-[1.25rem] @max-[56rem]:[&>span]:rounded-2xl"
-                  buttonClassName="@max-[56rem]:min-h-11 @max-[56rem]:rounded-2xl @max-[56rem]:px-1 @max-[56rem]:whitespace-normal @max-sm:flex-col @max-sm:gap-1"
+                  className="grid w-full auto-rows-fr grid-cols-2 rounded-[1.25rem] @min-[34rem]:grid-cols-5 [&>span]:rounded-2xl"
+                  buttonClassName="min-h-11 rounded-2xl px-1 whitespace-normal @max-[46rem]:flex-col @max-[46rem]:gap-1"
                   value={activeEngine}
                   onChange={onEngineChange}
                   size="sm"
@@ -607,15 +618,25 @@ function DeveloperWorkbenchSection({
                     <div className="mt-1 font-mono text-sm text-brand-ink">{spec.runtime}</div>
                   </div>
                   <div>
-                    <div className="text-xs text-zinc-500">Typical memory</div>
+                    <div className="text-xs text-zinc-500">Memory</div>
                     <div className="mt-1 font-mono text-sm text-zinc-200 tabular">
                       {spec.ramBaseline}
                     </div>
-                    <div className="mt-0.5 text-xs text-zinc-500">Adjustable in-app RAM cap</div>
+                    <div className="mt-0.5 text-xs text-zinc-500">
+                      {spec.id === "pumpkin" ? "Varies with players and view distance" : "Adjustable in-app RAM cap"}
+                    </div>
                   </div>
                 </div>
 
-                <div className="rounded-2xl bg-black/80 p-4 font-mono text-xs leading-6 text-zinc-300 wrap-anywhere">
+                {spec.guide && (
+                  <p className="text-sm leading-6 text-zinc-400">
+                    {spec.note}{" "}
+                    <a href={spec.guide} className="text-zinc-200 underline underline-offset-4 hover:text-white">
+                      {spec.name} guide
+                    </a>
+                  </p>
+                )}
+                <div className="rounded-2xl bg-black/80 p-4 font-mono text-xs leading-6 whitespace-pre-wrap text-zinc-300 wrap-anywhere">
                   {spec.bootLines.map((line) => (
                     <div key={line}>{line}</div>
                   ))}
@@ -915,7 +936,14 @@ function FaqSection() {
                   )}
                 >
                   <div className="overflow-hidden">
-                    <p className="pb-5 pr-8 text-[14.5px] leading-7 text-zinc-400">{item.a}</p>
+                    <p className="pb-5 pr-8 text-[14.5px] leading-7 text-zinc-400">
+                      {item.a}
+                      {isOpen && item.guide && (
+                        <a href={item.guide} className="ml-1 text-zinc-200 underline underline-offset-4 hover:text-white">
+                          {item.link}
+                        </a>
+                      )}
+                    </p>
                   </div>
                 </div>
               </div>

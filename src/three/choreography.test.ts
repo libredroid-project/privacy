@@ -63,9 +63,13 @@ test("sanitizeSubdomain normalizes server names into valid DNS labels", () => {
   assert.equal(sanitizeSubdomain("!!!"), "survival");
 });
 
-test("engine catalog covers all 9 real KodaHosting server cores", () => {
-  assert.equal(ENGINES.length, 9);
+test("engine catalog covers all 10 server engines and links to the Bedrock guides", () => {
+  assert.equal(ENGINES.length, 10);
+  assert.equal(new Set(ENGINES.map(engine => engine.id)).size, ENGINES.length);
+  assert.equal(getEngineSpec("powernukkitx").runtimeKind, "JVM");
+  assert.equal(getEngineSpec("powernukkitx").guide, "/docs#powernukkitx");
   assert.equal(getEngineSpec("pumpkin").runtimeKind, "Rust");
+  assert.equal(getEngineSpec("pumpkin").guide, "/docs#pumpkinmc");
   assert.equal(getEngineSpec("velocity").runtimeKind, "Proxy");
   assert.equal(getEngineSpec("folia").name, "Folia");
   assert.equal(getEngineSpec("purpur").name, "Purpur");

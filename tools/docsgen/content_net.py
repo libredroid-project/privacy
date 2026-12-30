@@ -7,7 +7,7 @@ GROUPS = [
 <p>Tunnel credentials aren't baked into the APK. Instead, the app requests them from the backend on demand, caches them for a few hours, and refreshes them quietly in the background. If a tunnel token expires, it heals itself automatically without you ever having to reinstall the app.</p>
 <ul>
   <li><b>Join address</b> is assigned automatically when you create a server, and you can change it once per day.</li>
-  <li><b>Java and Bedrock</b> ports both forward automatically whenever Bedrock crossplay is enabled.</li>
+  <li><a href="#bedrock">Bedrock players</a> need the assigned Bedrock port along with the server address.</li>
   <li><b>KodaDash</b> rides through the same tunnel on its own reserved port band.</li>
 </ul>
 """),
@@ -16,7 +16,7 @@ GROUPS = [
 <p>Since DNS propagation can take a little while, you can close the wizard and come back later. Your default join address keeps working in the meantime, and you can unlink your custom domain from the same card whenever you want to switch back.</p>
 """),
         ("ports", "Ports and network", """
-<p>Every server gets two paired ports managed automatically by the app: the local port Minecraft binds to on the phone, and the public port exposed through the tunnel. KodaDash always uses a separate reserved port range so it never bumps into a game server.</p>
+<p>For public servers, the app maps a local Minecraft port on your phone to a public port on the relay. KodaDash uses a separate port range. Local test servers and <a href="#databases">databases</a> stay on your phone.</p>
 <p>You can inspect every active and free port right from the dashboard. If another app on your phone is already holding a port, startup stops with a clear explanation and a suggested fix instead of throwing a cryptic crash.</p>
 """),
         ("network-rules", "Network budgets and the network alarm", """
@@ -198,12 +198,17 @@ bearer_token_env_var = "KODA_MCP_TOKEN"</code></pre>
 </table>
 <p>If an AI ever does something surprising, open <code>plugins/KodaDash/mcp-audit.log</code> first. It records the exact tool called, redacted arguments, outcome, and duration for every request.</p>
 """),
-        ("bedrock", "Bedrock crossplay", """
-<p>Want friends on consoles, tablets, or phones to join your Java world? Turning on Bedrock crossplay installs Geyser and Floodgate, generates configs pre-matched to your server setup, and forwards the extra UDP port Bedrock expects.</p>
-<p>If you're running PumpkinMC, Bedrock support is native to the server itself, so it's just a built-in toggle. Either way, your dashboard displays both join details cleanly: the Java address and the Bedrock address with its port.</p>
+        ("bedrock", "Bedrock and crossplay", """
+<p>In Bedrock Edition, select <b>Add Server</b>. Copy the host into <b>Server Address</b> and put the Bedrock port shown on the dashboard in <b>Port</b>. Use a client version supported by the selected release.</p>
+<ul>
+  <li><a href="#powernukkitx">PowerNukkitX</a> accepts Bedrock clients only.</li>
+  <li><a href="#pumpkinmc">PumpkinMC</a> accepts Java players and has a built-in <b>Allow Bedrock players</b> option.</li>
+  <li>On supported Paper, Purpur and Folia builds, enabling Bedrock installs Geyser and Floodgate for crossplay.</li>
+</ul>
+<p>If connecting stalls, check the address and port first. <a href="https://docs.pumpkinmc.org/config/bedrock">NetherNet</a> uses both TCP and UDP on that port. Networks that block UDP can prevent players from joining.</p>
 """),
         ("voicechat", "Voice chat", """
-<p>Enabling Simple Voice Chat installs the right plugin or mod for your server software, opens the extra UDP port over the tunnel, and writes out the voice chat config with the proper public port and address. Both Java and Bedrock players get working proximity voice without you having to rent a separate server.</p>
+<p>On compatible Java servers, enabling Simple Voice Chat installs the plugin or mod and configures the extra UDP port. This switch is unavailable on PowerNukkitX and PumpkinMC.</p>
 """),
     ]),
     ("Account and support", [

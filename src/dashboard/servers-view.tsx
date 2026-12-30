@@ -135,7 +135,7 @@ function ServerCard({
   const sleeping = row.server_version === "HIBERNATED" && !row.is_banned;
   const hasDash = !stale && hasKodaDash(row);
   const online = status.tone === "online";
-  const address = database ? row.host : `${row.host}.${row.base_domain || "kodanetwork.eu"}`;
+  const address = database ? "Local database" : `${row.host}.${row.base_domain || "kodanetwork.eu"}`;
 
   return (
     <div className="resend-glass-panel flex h-full flex-col overflow-hidden rounded-2xl transition-colors hover:bg-white/[0.03]">
@@ -171,7 +171,7 @@ function ServerCard({
               </div>
               <div className="mt-0.5 flex min-w-0 items-center gap-1.5 font-mono text-xs text-zinc-400">
                 <span className="truncate">{address}</span>
-                {!stale && !sleeping && !row.is_banned && <CopyAddress key={address} value={address} />}
+                {!database && !stale && !sleeping && !row.is_banned && <CopyAddress key={address} value={address} />}
               </div>
             </div>
           </div>
@@ -508,15 +508,18 @@ export function DatabasesView({ rows, loading, error, onRetry }: {
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <h1 className="font-display text-2xl font-medium tracking-[-0.03em] text-white">
-            MariaDB Databases
+            MariaDB and Redis
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-zinc-400">
-            Databases run right alongside your Minecraft servers and are created in the app.
+            Local databases stay on the hosting phone. Use the Android app for connection details, queries and backups.{" "}
+            <a href="/docs#databases" className="text-zinc-200 underline underline-offset-4 hover:text-white">
+              Database guide
+            </a>
           </p>
         </div>
         {databases.length > 0 ? (
           <span className="pb-1 font-mono text-xs tabular-nums text-zinc-500">
-            {databases.length} {databases.length === 1 ? "database" : "databases"}
+            {databases.length} older {databases.length === 1 ? "record" : "records"}
           </span>
         ) : null}
       </div>
@@ -531,9 +534,9 @@ export function DatabasesView({ rows, loading, error, onRetry }: {
           <div className="mx-auto mb-3 flex size-11 items-center justify-center rounded-xl bg-white/[0.05] text-zinc-400">
             <Database className="size-5" />
           </div>
-          <p className="font-display text-sm font-medium text-white">No databases yet</p>
+          <p className="font-display text-sm font-medium text-white">Manage databases on your phone</p>
           <p className="mx-auto mt-1 max-w-sm text-sm text-zinc-400">
-            Create a MariaDB or Redis instance in the KodaHosting app and it will show up here.
+            Choose New database in KodaHosting. Plugins on the same device connect to 127.0.0.1 and the port shown in the app.
           </p>
         </div>
       ) : (
@@ -542,7 +545,7 @@ export function DatabasesView({ rows, loading, error, onRetry }: {
             <Reveal key={row.id || row.host} delay={Math.min(index * 60, 240)} className="h-full">
               <ServerCard
                 row={row}
-                stale={!!error}
+                stale
                 busy={false}
                 onCommand={() => {}}
                 onOpenDash={() => {}}

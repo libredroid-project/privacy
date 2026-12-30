@@ -68,7 +68,7 @@ export const SEO_PAGES: Record<HtmlEntryKey, SeoPageConfig> = {
     ogType: "website",
     ogTitle: "KodaHosting - Host a Real Minecraft Server on Your Android Phone",
     ogDescription:
-      "Run Paper, Purpur, Folia, Fabric, Forge, NeoForge, Vanilla, Velocity, or Pumpkin directly on your Android hardware with a public .kodaserv.eu address and browser dashboard.",
+      "Host Java or Bedrock Edition on Android with Paper, Fabric, PowerNukkitX, PumpkinMC and more. Run MariaDB or Redis on the same phone.",
     ogImage: DEFAULT_OG_IMAGE,
     ogImageAlt: DEFAULT_OG_IMAGE_ALT,
     twitterCard: "summary_large_image",
@@ -105,7 +105,7 @@ export const SEO_PAGES: Record<HtmlEntryKey, SeoPageConfig> = {
           installUrl: `${SITE_URL}/fdroid`,
           image: DEFAULT_OG_IMAGE,
           description:
-            "Android application that runs native ARM64 Minecraft servers (Paper, Purpur, Folia, Fabric, Forge, NeoForge, Vanilla, Velocity, Pumpkin) directly on your device with built-in reverse-proxy tunneling and browser dashboard.",
+            "Host Minecraft Java or Bedrock Edition directly on ARM64 Android. Plugins can use local MariaDB or Redis databases.",
           offers: {
             "@type": "Offer",
             price: "0",
@@ -120,7 +120,7 @@ export const SEO_PAGES: Record<HtmlEntryKey, SeoPageConfig> = {
               name: "Does KodaHosting actually run the Minecraft server on my Android phone?",
               acceptedAnswer: {
                 "@type": "Answer",
-                text: "Yes. KodaHosting launches OpenJDK 8, 17, 21, or 25 (or native ARM64 Rust for Pumpkin) directly inside your Android phone. World data, plugins, mods, and logs stay on your own device storage.",
+                text: "Yes. KodaHosting launches OpenJDK 8, 17, 21, or 25 or the native Rust build of PumpkinMC on your Android phone. World data, plugins, mods and logs stay on your device.",
               },
             },
             {
@@ -136,7 +136,7 @@ export const SEO_PAGES: Record<HtmlEntryKey, SeoPageConfig> = {
               name: "Which Minecraft server engines are supported?",
               acceptedAnswer: {
                 "@type": "Answer",
-                text: "KodaHosting supports Paper, Purpur, Folia, Fabric, Forge, NeoForge, official Mojang Vanilla, Velocity proxy, and the native Rust Pumpkin server.",
+                text: "KodaHosting supports Paper, Purpur, Folia, Fabric, Forge, NeoForge, Vanilla and Velocity. PowerNukkitX hosts Bedrock Edition. PumpkinMC supports Java Edition with optional Bedrock crossplay.",
               },
             },
             {
@@ -183,7 +183,7 @@ export const SEO_PAGES: Record<HtmlEntryKey, SeoPageConfig> = {
   "docs/index.html": {
     title: "KodaHosting Documentation - Android Server Setup, Proxy & Extensions",
     description:
-      "Official KodaHosting documentation covering Android setup, server engines, reverse-proxy networking, extensions, KodaDash MCP, and architecture.",
+      "Set up Java and Bedrock servers on Android, manage PowerNukkitX and PumpkinMC plugins, back up MariaDB and Redis, and connect KodaDash MCP.",
     canonicalPath: "/docs",
     robots: "index, follow, max-image-preview:large, max-snippet:-1",
     ogType: "article",

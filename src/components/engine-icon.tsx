@@ -57,6 +57,15 @@ export function EngineIcon({ id, name, size = "md", className }: EngineIconProps
 
   const boxSize = size === "sm" ? "size-4" : size === "lg" ? "size-8" : "size-7";
 
+  if (id === "powernukkitx") {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true" className={cn("shrink-0", boxSize, className)}>
+        <rect x="2.5" y="2.5" width="19" height="19" rx="5" fill="#073438" />
+        <path d="M13 4.5 6 13h5l-1 6.5 8-9h-5.5Z" fill="#5eead4" />
+      </svg>
+    );
+  }
+
   if (id === "purpur") {
     return (
       <svg

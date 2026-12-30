@@ -7,6 +7,7 @@ export type EngineId =
   | "neoforge"
   | "vanilla"
   | "velocity"
+  | "powernukkitx"
   | "pumpkin";
 
 export type AppScreenId = "dashboard" | "console" | "files";
@@ -31,6 +32,7 @@ export interface EngineSpec {
   ecosystem: string;
   note: string;
   href: string;
+  guide?: string;
   logo?: string;
   socLabel: string;
   bootLines: string[];
@@ -204,22 +206,42 @@ export const ENGINES: EngineSpec[] = [
     ],
   },
   {
+    id: "powernukkitx",
+    name: "PowerNukkitX",
+    runtime: "OpenJDK 25 ARM64",
+    runtimeKind: "JVM",
+    architecture: "Bedrock Edition · LevelDB worlds",
+    ramBaseline: "Device dependent",
+    ecosystem: "Bedrock only · PowerNukkitX plugins",
+    note: "The Android preview imports Bedrock worlds and resource packs. Behavior packs use experimental AddonBridge.",
+    href: "https://powernukkitx.org/",
+    guide: "/docs#powernukkitx",
+    socLabel: "JVM 25 · PNX",
+    bootLines: [
+      "pnx.yml          Server settings",
+      "worlds/          Bedrock worlds",
+      "plugins/         PowerNukkitX plugins",
+      "resource_packs/  Bedrock resource packs",
+    ],
+  },
+  {
     id: "pumpkin",
-    name: "Pumpkin",
+    name: "PumpkinMC",
     runtime: "Native Rust ARM64",
     runtimeKind: "Rust",
-    architecture: "Zero-GC multi-threaded Rust binary",
-    ramBaseline: "128 MB – 512 MB",
-    ecosystem: "Ultra-low thermal & battery overhead",
-    note: "Blazing-fast native Rust implementation with minimal RAM and heat.",
+    architecture: "Java Edition · native Bedrock crossplay",
+    ramBaseline: "Automatic",
+    ecosystem: "Java + optional Bedrock · WebAssembly plugins",
+    note: "PumpkinMC is experimental. Back up your world before changing releases.",
     href: "https://pumpkinmc.org/",
+    guide: "/docs#pumpkinmc",
     logo: "/assets/engines/pumpkin.png",
     socLabel: "RUST · PUMPKIN",
     bootLines: [
-      "[00:00] koda-daemon: execve /bin/pumpkin-aarch64",
-      "[00:00] pumpkin-rs: tokio runtime on 8 ARM64 cores",
-      "[00:00] pumpkin-rs: listening in 140ms (94 MB RSS)",
-      "[00:01] frpc-de-fra: tunnel synced -> rust.kodaserv.eu",
+      "pumpkin.toml  Server settings and permissions",
+      "plugins/      WebAssembly plugins",
+      "help          List console commands",
+      "plugins       Check loaded plugins",
     ],
   },
 ];

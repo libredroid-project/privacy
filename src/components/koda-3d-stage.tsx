@@ -81,7 +81,7 @@ export function Koda3DStage({ screenImages, activeEngine, activeView, onViewChan
           </h1>
 
           <p className="mt-4 max-w-md text-pretty text-[15.5px] leading-6 text-zinc-400 sm:mt-6 sm:leading-7 sm:text-[16.5px]">
-            Run Paper, Fabric, Forge, or Pumpkin on Android and share your{" "}
+            Host Java or Bedrock Edition on Android and share your{" "}
             <span className="font-mono text-[0.92em] text-zinc-200">.kodaserv.eu</span> address.
           </p>
 
