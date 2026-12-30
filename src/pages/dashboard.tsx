@@ -1,4 +1,5 @@
 import { lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AppIcon } from "@/components/app-icon";
 import { SectionLoader } from "@/components/section-loader";
 import { useServerList } from "@/store/use-server-list";
 import { useSession } from "@/store/use-session";
@@ -250,7 +251,7 @@ function DashboardShell(props: ShellProps) {
       <Sidebar className="border-r border-white/[0.06] bg-black">
         <SidebarHeader className="border-b border-white/[0.06] px-4 py-4">
           <a href="/" className="flex items-center gap-2.5">
-            <img src="/assets/logo.png" alt="" className="size-6 rounded-md" />
+            <AppIcon size="sm" />
             <span className="font-display text-[15px] font-semibold tracking-[-0.025em] text-white">
               Koda<span className="text-brand-ink">Hosting</span>
             </span>

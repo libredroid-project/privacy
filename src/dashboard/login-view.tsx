@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { AppIcon } from "@/components/app-icon";
 import { ArrowLeft, KeyRound, Loader2, LogIn, UserRoundPlus } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -139,12 +140,7 @@ export function LoginView({ intent = "dashboard" }: Props) {
           href="/"
           className="inline-flex items-center gap-2.5 text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand"
         >
-          <img
-            src="/assets/logo.png"
-            alt=""
-            aria-hidden="true"
-            className="size-7 rounded-lg object-cover ring-1 ring-white/15"
-          />
+          <AppIcon />
           <span className="font-sans text-[17px] font-semibold tracking-[-0.025em]">
             Koda<span className="text-brand-ink">Hosting</span>
           </span>

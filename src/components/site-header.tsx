@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { AppIcon } from "@/components/app-icon";
 import { Menu, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -29,15 +30,7 @@ export function Brand({ size = "md" }: { size?: "sm" | "md" }) {
       href="/"
       className="inline-flex shrink-0 items-center gap-1 min-[360px]:gap-2.5 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white/40"
     >
-      <img
-        src="/assets/logo.png"
-        alt=""
-        aria-hidden="true"
-        className={cn(
-          "rounded-lg object-cover",
-          size === "sm" ? "size-6" : "size-7",
-        )}
-      />
+      <AppIcon size={size} />
       <span
         className={cn(
           "font-display font-semibold tracking-[-0.03em] text-zinc-950 dark:text-white",

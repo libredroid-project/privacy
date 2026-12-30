@@ -1,9 +1,11 @@
+import { APP_ICON, APP_LOGO } from "./brand.ts";
+
 export const SITE_URL = "https://host.kodanetwork.eu";
 export const SITE_NAME = "KodaHosting";
 export const DEFAULT_LOCALE = "en_US";
-export const DEFAULT_OG_IMAGE = `${SITE_URL}/logo.jpg`;
+export const DEFAULT_OG_IMAGE = `${SITE_URL}${APP_LOGO}`;
 export const DEFAULT_OG_IMAGE_ALT = "KodaHosting Android Minecraft server host";
-export const DEFAULT_FAVICON = "/assets/logo.png";
+export const DEFAULT_FAVICON = APP_ICON;
 export const DEFAULT_THEME_COLOR = "#000000";
 export const DEFAULT_GOOGLE_FONTS_HREF =
   "https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Geist+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap";
@@ -434,7 +436,12 @@ export function buildSeoHeadTags(config: SeoPageConfig): SeoHtmlTag[] {
     { tag: "title", children: config.title, injectTo: "head" },
     {
       tag: "link",
-      attrs: { rel: "icon", type: "image/png", href: DEFAULT_FAVICON },
+      attrs: { rel: "icon", type: "image/png", sizes: "192x192", href: DEFAULT_FAVICON },
+      injectTo: "head",
+    },
+    {
+      tag: "link",
+      attrs: { rel: "apple-touch-icon", sizes: "192x192", href: DEFAULT_FAVICON },
       injectTo: "head",
     },
   ];

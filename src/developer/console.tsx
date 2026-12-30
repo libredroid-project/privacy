@@ -1,4 +1,5 @@
 import { lazy, useEffect, useMemo, useState } from "react";
+import { AppIcon } from "@/components/app-icon";
 import {
   ArrowLeft,
   BarChart3,
@@ -780,7 +781,7 @@ export function DeveloperConsole({
           <div aria-hidden="true" className="dev-rainbow-line h-[3px] w-full shrink-0" />
           <SidebarHeader className="border-b border-zinc-200/80 px-4 py-4 dark:border-white/[0.06]">
             <a href="/" className="flex items-center gap-2.5">
-              <img src="/assets/logo.png" alt="" className="size-6 rounded-md" />
+              <AppIcon size="sm" />
               <span className="font-display text-[15px] font-semibold tracking-[-0.025em] text-zinc-950 dark:text-white">
                 Koda<span className="text-brand-ink">Hosting</span>
               </span>

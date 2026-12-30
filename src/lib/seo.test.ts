@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { APP_ICON, APP_LOGO } from "./brand.ts";
 import {
   applyDocumentSeo,
   buildSeoHeadTags,
@@ -12,7 +15,17 @@ import {
   type SeoElementLike,
 } from "./seo.ts";
 
-test("resolveEntryKey maps Vite paths, absolute paths, and clean URLs for all 15 entries", () => {
+test("app icon and sharing image URLs change with their artwork", () => {
+  for (const [source, size] of [[APP_ICON, 192], [APP_LOGO, 1024]] as const) {
+    const url = new URL(source, SITE_URL);
+    const bytes = readFileSync(new URL("../../public" + url.pathname, import.meta.url));
+    assert.equal(url.searchParams.get("v"), createHash("sha256").update(bytes).digest("hex").slice(0, 12));
+    assert.equal(bytes.readUInt32BE(16), size);
+    assert.equal(bytes.readUInt32BE(20), size);
+  }
+});
+
+test("resolveEntryKey maps Vite paths, absolute paths, and clean URLs for all entries", () => {
   for (const entry of HTML_ENTRIES) {
     assert.equal(resolveEntryKey(entry), entry);
     assert.equal(resolveEntryKey(`/${entry}`), entry);
@@ -44,6 +57,12 @@ test("every HTML entry builds standardized Open Graph, Twitter, robots, and font
     const metaByProp = (prop: string) =>
       tags.find((t) => t.tag === "meta" && t.attrs?.property === prop)?.attrs?.content;
 
+    for (const rel of ["icon", "apple-touch-icon"]) {
+      const icon = tags.find(t => t.tag === "link" && t.attrs?.rel === rel);
+      assert.equal(icon?.attrs?.href, APP_ICON, entry);
+    }
+    assert.equal(metaByProp("og:image"), SITE_URL + APP_LOGO, entry);
+    assert.equal(metaByName("twitter:image"), SITE_URL + APP_LOGO, entry);
     assert.equal(metaByProp("og:site_name"), "KodaHosting");
     assert.equal(metaByProp("og:locale"), "en_US");
     assert.ok(metaByProp("og:type"), `Missing og:type on ${entry}`);
