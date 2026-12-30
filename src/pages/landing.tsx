@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import village from "@/assets/benchmarks/village.webp";
 import {
   Check,
@@ -22,11 +22,11 @@ import { Koda3DStage } from "@/components/koda-3d-stage";
 import { PlayDownloadFab } from "@/components/play-download-fab";
 import {
   APP_CAPTURE,
-  APP_SCREEN_SOURCES,
   ENGINES,
   getEngineSpec,
   sanitizeSubdomain,
   type AppScreenId,
+  type AppScreenImages,
   type EngineId,
   type StageViewId,
 } from "@/three/choreography";
@@ -98,6 +98,7 @@ const WORKBENCH_TABS: { id: WorkbenchTab; label: string }[] = [
 ];
 
 export function LandingPage() {
+  const screenImages = useRef<AppScreenImages>({});
   const [activeEngine, setActiveEngine] = useState<EngineId>("paper");
   const [activeView, setActiveView] = useState<StageViewId>("dashboard");
 
@@ -118,6 +119,7 @@ export function LandingPage() {
       <SiteHeader active="overview" />
       <main>
         <Koda3DStage
+          screenImages={screenImages}
           activeEngine={activeEngine}
           activeView={activeView}
           onViewChange={setActiveView}
@@ -134,7 +136,7 @@ export function LandingPage() {
           onEngineChange={setActiveEngine}
           onInspectCutaway={webglFallback ? undefined : () => inspectView("cutaway")}
         />
-        <RealAppSection activeView={activeView} onSelectScreen={inspectView} />
+        <RealAppSection screenImages={screenImages} activeView={activeView} onSelectScreen={inspectView} />
         <HostingBenchmarkSection />
         <FaqSection />
         <ClosingPosterSection />
@@ -715,7 +717,7 @@ function StartupRecording() {
       className="group relative block w-full max-w-[232px] rounded-[17%/8%] bg-contain bg-no-repeat focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink"
       style={{
         aspectRatio: width / height,
-        backgroundImage: "url(" + APP_SCREEN_SOURCES.dashboard + ")",
+        backgroundImage: "url(" + import.meta.env.APP_SCREEN_URLS.dashboard + ")",
       }}
     >
       <video
@@ -746,9 +748,11 @@ function StartupRecording() {
 }
 
 function RealAppSection({
+  screenImages,
   activeView,
   onSelectScreen,
 }: {
+  screenImages: RefObject<AppScreenImages>;
   activeView: StageViewId;
   onSelectScreen: (view: StageViewId) => void;
 }) {
@@ -801,11 +805,12 @@ function RealAppSection({
                   className="group flex flex-col items-center bg-transparent text-center rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink"
                 >
                   <img
-                    src={APP_SCREEN_SOURCES[screen.id]}
+                    ref={(image) => { screenImages.current[screen.id] = image; }}
+                    src={import.meta.env.APP_SCREEN_URLS[screen.id]}
                     width={APP_CAPTURE.width}
                     height={APP_CAPTURE.height}
                     alt={screen.alt}
-                    loading="lazy"
+                    loading={selected ? "eager" : "lazy"}
                     className="w-full max-w-[232px] drop-shadow-[0_28px_48px_rgba(0,0,0,0.95)] transition-transform duration-300 group-hover:-translate-y-1.5"
                   />
                   <div className="mt-5 max-w-[232px]">

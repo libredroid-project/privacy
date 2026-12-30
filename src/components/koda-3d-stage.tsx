@@ -1,13 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { ChevronRight, Layers, RotateCcw } from "lucide-react";
 import { AnimatedSwitch } from "@/components/animated-switch";
 import { deferScene } from "@/three/scene-loop";
 import type { HardwareSceneController } from "@/three/hardware-scene";
-import { APP_SCREEN_SOURCES, type EngineId, type StageViewId } from "@/three/choreography";
+import type { AppScreenImages, EngineId, StageViewId } from "@/three/choreography";
 
 const PLAY_URL = "https://play.google.com/store/apps/details?id=eu.kodanetwork.mchost";
 
 interface Props {
+  screenImages: RefObject<AppScreenImages>;
   webglFallback: boolean;
   onFallback: () => void;
   activeEngine: EngineId;
@@ -22,7 +23,7 @@ const VIEW_KEYS = [
   { id: "cutaway", label: "Cutaway", icon: <Layers className="size-3.5 text-brand-ink max-[420px]:hidden" /> },
 ] as const;
 
-export function Koda3DStage({ activeEngine, activeView, onViewChange, webglFallback, onFallback }: Props) {
+export function Koda3DStage({ screenImages, activeEngine, activeView, onViewChange, webglFallback, onFallback }: Props) {
   const mountRef = useRef<HTMLDivElement>(null);
   const controllerRef = useRef<HardwareSceneController | null>(null);
 
@@ -43,6 +44,7 @@ export function Koda3DStage({ activeEngine, activeView, onViewChange, webglFallb
     const stop = deferScene(host, () => import("@/three/hardware-scene"), ({ mountHardwareScene }) => {
       const scene = mountHardwareScene({
         container: host,
+        screenImages: screenImages.current,
         initialEngine: latest.current.activeEngine,
         initialView: latest.current.activeView,
         reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
@@ -56,7 +58,7 @@ export function Koda3DStage({ activeEngine, activeView, onViewChange, webglFallb
       controllerRef.current = null;
       stop();
     };
-  }, [webglFallback, onFallback]);
+  }, [webglFallback, onFallback, screenImages]);
 
   const currentMeta = VIEW_KEYS.find((v) => v.id === activeView) ?? VIEW_KEYS[0];
 
@@ -117,7 +119,7 @@ export function Koda3DStage({ activeEngine, activeView, onViewChange, webglFallb
             <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_closest-side,rgba(114,159,192,0.15),transparent)]" />
             {!ready || webglFallback ? (
               <img
-                src={APP_SCREEN_SOURCES[activeView === "cutaway" ? "dashboard" : activeView]}
+                src={import.meta.env.APP_SCREEN_URLS[activeView === "cutaway" ? "dashboard" : activeView]}
                 alt={`KodaHosting Android app · ${currentMeta.label}`}
                 fetchPriority="high"
                 className="pointer-events-none absolute max-h-[92%] max-w-full rounded-[2rem] shadow-2xl"

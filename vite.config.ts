@@ -1,8 +1,10 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin, type PreviewServer, type ViteDevServer } from "vite";
 import react from "@vitejs/plugin-react";
+import type { AppScreenId } from "./src/three/choreography.ts";
 import { groupNames } from "./src/lib/benchmark-names.ts";
 import tailwindcss from "@tailwindcss/vite";
 import {
@@ -13,6 +15,14 @@ import {
 } from "./src/lib/seo.ts";
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
+
+// Keep existing public links working, but refresh each screenshot when its bytes change.
+function screenUrl(id: AppScreenId) {
+  const url = `/assets/app/${id}.webp`;
+  const image = fs.readFileSync(path.join(rootDir, "public", url));
+  const version = createHash("sha256").update(image).digest("hex").slice(0, 12);
+  return `${url}?v=${version}`;
+}
 
 /**
  * Injects standardized title, favicon, canonical, Open Graph, Twitter Card,
@@ -141,6 +151,13 @@ function benchmarkNames(): Plugin {
 }
 
 export default defineConfig({
+  define: {
+    "import.meta.env.APP_SCREEN_URLS": JSON.stringify({
+      dashboard: screenUrl("dashboard"),
+      console: screenUrl("console"),
+      files: screenUrl("files"),
+    } satisfies Record<AppScreenId, string>),
+  },
   plugins: [react(), tailwindcss(), benchmarkNames(), seoMetadata(), cleanUrls(), vercelAnalytics()],
   resolve: {
     alias: {

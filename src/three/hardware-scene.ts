@@ -4,12 +4,12 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import {
   APP_CAPTURE,
-  APP_SCREEN_SOURCES,
   cutawayLayers,
   damp,
   getEngineSpec,
   solveStagePose,
   type AppScreenId,
+  type AppScreenImages,
   type EngineId,
   type StageViewId,
 } from "./choreography";
@@ -28,6 +28,7 @@ import {
 
 export interface HardwareSceneParams {
   container: HTMLElement;
+  screenImages: AppScreenImages;
   initialEngine: EngineId;
   initialView?: StageViewId;
   reducedMotion: boolean;
@@ -194,16 +195,14 @@ export function mountHardwareScene(params: HardwareSceneParams): HardwareSceneCo
     return t;
   };
 
-  // Load only the selected app view. Keep the last screen visible while the next decodes.
-  const loader = new THREE.TextureLoader();
+  // Use the very same DOM image as the gallery, including when the carousel is below the fold.
   const screenTextures: Partial<Record<AppScreenId, THREE.Texture>> = {};
   function screenTexture(id: AppScreenId) {
     const cached = screenTextures[id];
     if (cached) return cached;
-    const tex = trackTex(loader.load(APP_SCREEN_SOURCES[id], undefined, undefined, () => {
-      delete screenTextures[id];
-      if (!disposed && selectedTexture === tex) onContextLost?.();
-    }));
+    const image = params.screenImages[id];
+    if (!image) throw new Error(`Missing gallery image for ${id}`);
+    const tex = trackTex(new THREE.Texture());
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = maxAnisotropy;
     const { width, height, display } = APP_CAPTURE;
@@ -211,6 +210,16 @@ export function mountHardwareScene(params: HardwareSceneParams): HardwareSceneCo
     // UVs start at the bottom left.
     tex.offset.set(display.left / width, (height - display.top - display.height) / height);
     screenTextures[id] = tex;
+    // Cutaway also needs Dashboard, even when another gallery item was selected.
+    image.loading = "eager";
+    void image.decode().then(() => {
+      if (disposed) return;
+      tex.image = image;
+      tex.needsUpdate = true;
+    }).catch(() => {
+      delete screenTextures[id];
+      if (!disposed && selectedTexture === tex) onContextLost?.();
+    });
     return tex;
   }
 

@@ -19,11 +19,7 @@ export const APP_CAPTURE = {
   display: { left: 37, top: 36, width: 1200, height: 2608 },
 } as const;
 
-export const APP_SCREEN_SOURCES: Record<AppScreenId, string> = {
-  dashboard: "/assets/app/dashboard.webp",
-  console: "/assets/app/console.webp",
-  files: "/assets/app/files.webp",
-};
+export type AppScreenImages = Partial<Record<AppScreenId, HTMLImageElement | null>>;
 
 export interface EngineSpec {
   id: EngineId;
